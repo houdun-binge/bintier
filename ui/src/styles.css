@@ -1472,7 +1472,9 @@ button.danger:hover:not(:disabled) {
  * `flex: 0 1 auto` 而不是 `1 1 auto`：实例少时不要让它撑出一块空白，
  * 剩余高度留给事件流去填；实例多到装不下时它才收缩并出现滚动条。 */
 .dash-scroll {
-  flex: 0 1 auto;
+  /* 撑满剩余高度：事件 ticker 要钉在页面底部，而不是紧跟在实例网格后面
+   * 悬在半空。内容不够时多出来的空白留在这一层里，不推着状态栏上浮。 */
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
@@ -1487,240 +1489,124 @@ button.danger:hover:not(:disabled) {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 
-/* -- KPI 行 -------------------------------------------------------------- */
+/* -- 状态带 -------------------------------------------------------------- */
 
-.kpi-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+/* 这里原来是 5 张 KPI 卡：每张 86px 高、带边框和阴影、右下角还有一块迷你图形。
+ * 一屏里 5 个盒子 + 独立的吞吐面板 + 常驻事件面板，横向分带到了六层，读起来累。
+ * 现在压成一条：用分隔线代替边框，装饰性的迷你图形全去掉，只留一条曲线在右端。 */
+
+.kpi-strip {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, #141c26 0%, #111821 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  overflow: hidden;
 }
 
-.kpi {
-  position: relative;
+.kpi-cell {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
-  min-height: 86px;
-  padding: 11px 14px 10px 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #151d27 0%, #111821 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 1px 2px rgba(0, 0, 0, 0.26);
+  gap: 1px;
+  padding: 8px 13px 7px;
+  border: 0;
+  background: transparent;
   color: var(--text);
   text-align: left;
   font: inherit;
-  overflow: hidden;
-  transition:
-    border-color 0.18s ease,
-    transform 0.18s ease,
-    box-shadow 0.18s ease;
 }
 
-/* 左侧语义条：扫视时按颜色分组，不靠读文字 */
-.kpi::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 12px;
-  bottom: 12px;
-  width: 2px;
-  border-radius: 0 2px 2px 0;
-  background: var(--kpi-accent, transparent);
+.kpi-cell + .kpi-cell {
+  border-left: 1px solid var(--line);
 }
 
-.kpi-ok,
-.kpi-p2p {
-  --kpi-accent: var(--p2p);
-}
-
-.kpi-accent {
-  --kpi-accent: var(--accent);
-}
-
-.kpi-relay,
-.kpi-warn {
-  --kpi-accent: var(--relay);
-}
-
-.kpi.is-clickable {
+.kpi-cell.is-btn {
   cursor: pointer;
+  transition: background 0.16s ease;
 }
 
-.kpi.is-clickable:hover {
-  border-color: #2c3b4d;
-  transform: translateY(-1px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 8px 18px -10px rgba(0, 0, 0, 0.75);
+.kpi-cell.is-btn:hover {
+  background: rgba(255, 255, 255, 0.03);
 }
 
-.kpi.is-on {
-  border-color: rgba(75, 163, 255, 0.5);
-  background: linear-gradient(180deg, rgba(75, 163, 255, 0.12), rgba(75, 163, 255, 0.035));
+.kpi-cell.is-on {
+  background: rgba(75, 163, 255, 0.09);
+  box-shadow: inset 0 -2px 0 rgba(75, 163, 255, 0.55);
 }
 
-.kpi-label {
-  font-size: 11px;
+.kpi-cell-label {
+  font-size: 10.5px;
+  line-height: 1.35;
   color: var(--text-dim);
-  letter-spacing: 0.6px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.kpi-value {
-  font-size: 26px;
-  line-height: 1.18;
+.kpi-cell-value {
+  font-size: 18px;
   font-weight: 600;
-  letter-spacing: -0.4px;
+  line-height: 1.25;
+  letter-spacing: -0.2px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* 有迷你图形时才避让，否则吃掉数值宽度 */
-.kpi:has(.kpi-mini) .kpi-value {
-  padding-right: 44px;
-}
-
-.kpi-value em {
+.kpi-cell-value em {
+  font-style: normal;
   font-size: 11px;
-  font-style: normal;
-  font-weight: 400;
-  letter-spacing: 0;
-  color: var(--text-dim);
-  margin-left: 5px;
-}
-
-.kpi-approx {
-  font-size: 14px;
-  font-style: normal;
   font-weight: 400;
   color: var(--text-dim);
-  margin-right: 3px;
-  vertical-align: 1px;
+  margin-left: 4px;
 }
 
-.kpi-ok .kpi-value,
-.kpi-p2p .kpi-value {
-  color: #5ee7ad;
-}
-
-.kpi-relay .kpi-value,
-.kpi-warn .kpi-value {
-  color: var(--relay);
-}
-
-.kpi-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-right: 64px;
-  font-size: 11px;
+.kpi-cell-foot {
+  font-size: 10.5px;
+  line-height: 1.35;
   color: var(--text-dim);
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.kpi-foot b {
-  font-weight: 500;
+.kpi-cell-foot .tx,
+.kpi-cell-foot .rx {
+  margin-right: 8px;
+  font-variant-numeric: tabular-nums;
 }
 
-.kpi-foot .tx {
+.kpi-cell-foot .tx {
   color: var(--accent-tx);
 }
 
-.kpi-foot .rx {
-  color: var(--p2p);
+.kpi-cell-foot .rx {
+  color: var(--accent-rx);
 }
 
-/* 右下角图形：绝对定位，不参与文字排版，也不吃点击 */
-.kpi-mini {
-  position: absolute;
-  right: 12px;
-  bottom: 9px;
+/* 右端曲线：原先那一整块「全局吞吐」面板唯一独有的东西 */
+.kpi-spark {
+  flex: 0 0 190px;
   display: flex;
-  align-items: flex-end;
-  pointer-events: none;
+  align-items: center;
+  padding: 0 12px 0 8px;
+  border-left: 1px solid var(--line);
 }
 
-.kpi-mini svg {
-  display: block;
+.kpi-spark .spark {
+  width: 100%;
 }
 
-.kpi-mini .spark {
-  width: 56px;
-}
-
-/* -- 迷你图形 ------------------------------------------------------------ */
-
-.mini-stack {
-  display: flex;
-  gap: 2px;
-  height: 6px;
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.mini-stack i {
-  display: block;
-  min-width: 2px;
-  border-radius: 1px;
-}
-
-.mini-stack-empty {
-  flex: 1;
-  background: repeating-linear-gradient(
-    90deg,
-    #35424f 0 6px,
-    #232e3a 6px 12px
-  );
-}
-
-.mini-ticks {
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  height: 18px;
-}
-
-.mini-ticks i {
-  flex: 1;
-  border-radius: 2px;
-  background: var(--grid);
-}
-
-.mini-ticks i:nth-child(1) {
-  height: 40%;
-}
-
-.mini-ticks i:nth-child(2) {
-  height: 55%;
-}
-
-.mini-ticks i:nth-child(3) {
-  height: 70%;
-}
-
-.mini-ticks i:nth-child(4) {
-  height: 85%;
-}
-
-.mini-ticks i:nth-child(5) {
-  height: 100%;
-}
-
-.mini-ticks i.tick-ok {
-  background: rgba(61, 220, 151, 0.85);
-}
-
-.mini-ticks i.tick-mid {
-  background: rgba(240, 180, 41, 0.85);
-}
-
-.mini-ticks i.tick-bad {
-  background: rgba(255, 107, 107, 0.85);
+.kpi-spark-empty {
+  font-size: 10.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
 }
 
 /* -- 告警 ---------------------------------------------------------------- */
@@ -1763,45 +1649,6 @@ button.danger:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* -- 全局吞吐 ------------------------------------------------------------ */
-
-.dash-trend {
-  padding-bottom: 0;
-  overflow: hidden;
-  background: linear-gradient(180deg, #131a24 0%, #101720 100%);
-}
-
-.dash-trend .panel-head {
-  border-bottom: 0;
-  padding: 9px 12px 6px;
-}
-
-.trend-empty {
-  padding: 6px 12px 16px;
-  font-size: 12px;
-  color: var(--text-dim);
-}
-
-.dash-trend .rates {
-  margin-left: auto;
-  gap: 16px;
-  font-size: 12px;
-}
-
-.trend-body {
-  padding: 4px 0 0;
-}
-
-.dash-trend .spark {
-  display: block;
-  width: 100%;
-  padding: 0 12px;
-}
-
-.dash-trend .chart-foot {
-  padding-top: 0;
 }
 
 /* -- 区块标题 ------------------------------------------------------------ */
@@ -2028,18 +1875,6 @@ button.danger:hover:not(:disabled) {
   border-bottom: 1px dashed var(--grid);
 }
 
-/* -- 底部状态栏 ---------------------------------------------------------- */
-
-.dash-foot {
-  margin-top: auto;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 2px 12px;
-  border-top: 1px solid rgba(31, 42, 55, 0.75);
-  font-size: 11px;
-}
-
 /* -- 空态引导 ------------------------------------------------------------ */
 
 .dash-empty {
@@ -2110,17 +1945,56 @@ button.danger:hover:not(:disabled) {
   font-size: 11px;
 }
 
+/* 窄窗下先砍曲线（它只是总吞吐的图形版，数字还在），再收紧内边距。
+ * 状态带宁可挤一点，也不要折成两行——两行就退回「一堆盒子」的观感了。 */
 @media (max-width: 1180px) {
-  .kpi-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .kpi-spark {
+    display: none;
+  }
+
+  .kpi-cell {
+    padding: 8px 10px 7px;
   }
 }
 
-/* -- 事件流 ---------------------------------------------------------------
- *
- * 放在实例网格下方并 `flex: 1`：实例少时吃掉页面底部空白，
- * 实例多时自己滚动（max-height），不把网格挤走。
- */
+/* -- 事件 ticker --------------------------------------------------------- */
+
+/* 收起态只占一行。事件是「出了事才回头看」的东西，
+ * 没有新事件的时候不该常驻 200px 挡住实例网格。 */
+.dash-ticker {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 10px;
+}
+
+.ticker-sum {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ticker-sum:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ticker-label {
+  flex: 0 0 auto;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: var(--text-dim);
+}
 
 .dash-events {
   /* 常驻底部并吃掉剩余高度：实例少时它把页面填满，实例多时它退到 96px 保底。

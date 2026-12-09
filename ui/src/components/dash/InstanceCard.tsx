@@ -75,23 +75,23 @@ export function InstanceCard({ row, points, busy, onOpen, onStart, onStop, onRes
         </div>
       </div>
 
-      <div className="icard-chart">
-        {running ? (
-          points.length >= 2 && points.every((p) => p.tx === 0 && p.rx === 0) ? (
+      {/* 停止的实例不画图表区：一整块 40px 的空白只为了说一句「不采样」，
+          而那句话放进页脚就够了。运行中才需要曲线。 */}
+      {running && (
+        <div className="icard-chart">
+          {points.length >= 2 && points.every((p) => p.tx === 0 && p.rx === 0) ? (
             <div className="spark-empty">链路空闲，无收发字节</div>
           ) : (
             <Sparkline points={points} emptyText={noData ? '等待采样' : '积累中…'} />
-          )
-        ) : (
-          <div className="spark-empty">
-            {sinceMsText(row.last_event_at_ms)}停止，不采样
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       <footer className="icard-foot">
         <span className="mono dim">
-          ↑{formatBps(row.rate.tx_bps)} · ↓{formatBps(row.rate.rx_bps)}
+          {running
+            ? `↑${formatBps(row.rate.tx_bps)} · ↓${formatBps(row.rate.rx_bps)}`
+            : `${sinceMsText(row.last_event_at_ms)}停止`}
         </span>
         {estimated && (
           <span className="tag tag-warn" title="内核未提供精确流量，按链路字节粗算">

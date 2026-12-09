@@ -5,18 +5,47 @@ interface Props {
   entries: TimelineEntry[];
   /** 点击一条事件跳到对应实例详情。实例已删除时不再跳。 */
   onOpen: (id: string) => void;
+  /** 展开成完整列表；收起时只留最新一条。 */
+  open: boolean;
+  onToggle: () => void;
 }
 
 /**
  * 事件流。
  *
  * 与日志的分工：日志是内核说的话（几十行、要看细节），事件流是「发生了什么」
- * （一行一句、只看结论）。所以这里不折叠、不搜索、不分页 —— 要细节就去详情页看日志。
+ * （一行一句、只看结论）。所以这里不搜索、不分页 —— 要细节就去详情页看日志。
  *
- * 排在实例网格下方并 `flex: 1`：实例少的时候把页面底部那片空白吃掉，
- * 实例多的时候它自己滚动，不会把网格挤走。
+ * 默认**收起成一行**：大部分时间事件流没有新东西，却常驻占掉屏幕底部近 200px。
+ * 收起时只显示最新一条 + 总数，点一下才展开成完整列表。
  */
-export function EventFeed({ entries, onOpen }: Props) {
+export function EventFeed({ entries, onOpen, open, onToggle }: Props) {
+  const latest = entries[0];
+
+  if (!open) {
+    return (
+      <section className="panel dash-ticker">
+        <button type="button" className="ticker-sum" onClick={onToggle} title="展开完整事件列表">
+          <span className="ticker-label">事件</span>
+          {latest ? (
+            <>
+              <span className="ev-time mono">{formatClock(latest.at_ms)}</span>
+              <span className={`ev-bar ev-bar-${latest.level}`} />
+              <span className="ev-name">{latest.instance_name}</span>
+              <span className="ev-text">{latest.text}</span>
+            </>
+          ) : (
+            <span className="dim">还没有事件</span>
+          )}
+        </button>
+        <div className="flex-1" />
+        <button className="ghost small" onClick={onToggle}>
+          全部 {entries.length} 条
+        </button>
+      </section>
+    );
+  }
+
   return (
     <section className="panel dash-events">
       <header className="panel-head">
@@ -24,6 +53,9 @@ export function EventFeed({ entries, onOpen }: Props) {
         {entries.length > 0 && <span className="badge badge-muted">{entries.length}</span>}
         <div className="flex-1" />
         <span className="dim small">启停、故障与恢复，只记要点 · 细节看详情页日志</span>
+        <button className="ghost small" onClick={onToggle}>
+          收起
+        </button>
       </header>
 
       {entries.length === 0 ? (

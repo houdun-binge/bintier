@@ -441,19 +441,9 @@ export default function App() {
 
         <div className="topbar-right">
           {demo && <span className="badge badge-demo">DEMO 数据</span>}
-          {system && !system.elevated && (
-            <button
-              className="badge badge-warn"
-              title="创建 TUN 网卡需要管理员权限，点击以管理员重启"
-              onClick={() => void restartElevated()}
-            >
-              未提权 · 点此重启
-            </button>
-          )}
           <span className="badge badge-muted">
             {runningCount}/{instances.length} 运行
           </span>
-          <span className="badge badge-muted mono">{system?.secret_strength ?? '—'}</span>
           <div className="seg seg-view">
             <button
               className={view === 'dashboard' ? 'is-on' : ''}
