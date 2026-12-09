@@ -8,6 +8,8 @@ import { DetailPanel } from './components/DetailPanel';
 import { Topology } from './components/Topology';
 import { TrafficChart } from './components/TrafficChart';
 import { PeerList } from './components/PeerList';
+import { DashboardView } from './views/DashboardView';
+import { useDashboard } from './hooks/useDashboard';
 import { encodeShare } from './share';
 import { applyDiff } from './topology';
 import type {
@@ -34,6 +36,8 @@ export default function App() {
   const [system, setSystem] = useState<SystemView | null>(null);
   const [instances, setInstances] = useState<InstanceView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** 两级视图：总览（默认）↔ 详情（三栏，沿用原布局）。 */
+  const [view, setView] = useState<'dashboard' | 'detail'>('dashboard');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
 
@@ -355,17 +359,18 @@ export default function App() {
     [instances, showError],
   );
 
-  const onSaved = useCallback((view: InstanceView) => {
+  const onSaved = useCallback((saved: InstanceView) => {
     setEditTarget(null);
     setInstances((prev) => {
-      const i = prev.findIndex((x) => x.id === view.id);
-      if (i < 0) return [...prev, view];
+      const i = prev.findIndex((x) => x.id === saved.id);
+      if (i < 0) return [...prev, saved];
       const next = prev.slice();
-      next[i] = view;
+      next[i] = saved;
       return next;
     });
-    setSelectedId(view.id);
-    setBanner({ kind: 'info', text: `已保存 ${view.name}` });
+    setSelectedId(saved.id);
+    setView('detail');
+    setBanner({ kind: 'info', text: `已保存 ${saved.name}` });
   }, []);
 
   const onShare = useCallback(
@@ -386,6 +391,15 @@ export default function App() {
   );
 
   const runningCount = instances.filter((i) => i.status.state === 'running').length;
+
+  // 总览数据挂在 App 上：切到详情页时停止轮询（`enabled=false`），
+  // 但 2 分钟窗口与各实例迷你曲线不会因为来回切而清空。
+  const dashboard = useDashboard(view === 'dashboard');
+
+  const openDetail = useCallback((id: string) => {
+    setSelectedId(id);
+    setView('detail');
+  }, []);
 
   return (
     <div className="app">
@@ -418,6 +432,23 @@ export default function App() {
             {runningCount}/{instances.length} 运行
           </span>
           <span className="badge badge-muted mono">{system?.secret_strength ?? '—'}</span>
+          <div className="seg seg-view">
+            <button
+              className={view === 'dashboard' ? 'is-on' : ''}
+              onClick={() => setView('dashboard')}
+              title="总览：所有实例的聚合状态"
+            >
+              总览
+            </button>
+            <button
+              className={view === 'detail' ? 'is-on' : ''}
+              onClick={() => setView('detail')}
+              disabled={!selected}
+              title={selected ? `查看 ${selected.name}` : '先选择一个实例'}
+            >
+              详情
+            </button>
+          </div>
           <button className="ghost" onClick={() => setKernelOpen(true)}>
             内核
           </button>
@@ -445,92 +476,108 @@ export default function App() {
         </div>
       )}
 
-      <div className="layout">
-        <InstanceList
-          instances={instances}
-          selectedId={selectedId}
+      {view === 'dashboard' ? (
+        <DashboardView
+          data={dashboard}
+          system={system}
           busyId={busyId}
-          onSelect={setSelectedId}
+          onOpen={openDetail}
           onStart={onStart}
           onStop={onStop}
           onRestart={onRestart}
-          onEdit={(id) => {
-            const v = instances.find((i) => i.id === id);
-            if (v) setEditTarget(v);
-          }}
-          onRemove={onRemove}
-          onCreate={() => setEditTarget('new')}
           onShare={onShare}
+          onCreate={() => setEditTarget('new')}
+          onOpenKernel={() => setKernelOpen(true)}
+          onRestartElevated={() => void restartElevated()}
         />
+      ) : (
+        <div className="layout">
+          <InstanceList
+            instances={instances}
+            selectedId={selectedId}
+            busyId={busyId}
+            onSelect={setSelectedId}
+            onStart={onStart}
+            onStop={onStop}
+            onRestart={onRestart}
+            onEdit={(id) => {
+              const v = instances.find((i) => i.id === id);
+              if (v) setEditTarget(v);
+            }}
+            onRemove={onRemove}
+            onCreate={() => setEditTarget('new')}
+            onShare={onShare}
+          />
 
-        <main className="main-col">
-          {selected ? (
-            <>
-              <section className="panel status-panel">
-                <div className="status-left">
-                  <h1>{selected.name}</h1>
-                  <div className="status-meta">
-                    <span className={`state state-${selected.status.state}`}>
-                      {selected.state_label}
-                    </span>
-                    <span className={`state health-${selected.health}`}>
-                      {selected.health_label}
-                    </span>
-                    <span className="mono dim">{selected.network_name}</span>
-                    <span className="mono dim">{selected.ipv4 ?? '仅中转'}</span>
-                    <span className="mono dim">
-                      监听 {selected.listeners.tcp}/tcp · {selected.listeners.udp}/udp
-                    </span>
+          <main className="main-col">
+            {selected ? (
+              <>
+                <section className="panel status-panel">
+                  <div className="status-left">
+                    <h1>{selected.name}</h1>
+                    <div className="status-meta">
+                      <span className={`state state-${selected.status.state}`}>
+                        {selected.state_label}
+                      </span>
+                      <span className={`state health-${selected.health}`}>
+                        {selected.health_label}
+                      </span>
+                      <span className="mono dim">{selected.network_name}</span>
+                      <span className="mono dim">{selected.ipv4 ?? '仅中转'}</span>
+                      <span className="mono dim">
+                        监听 {selected.listeners.tcp}/tcp · {selected.listeners.udp}/udp
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <div className="status-right mono dim">
-                  {selected.running?.log_path ?? selected.dir}
-                </div>
+                  <div className="status-right mono dim">
+                    {selected.running?.log_path ?? selected.dir}
+                  </div>
+                </section>
+
+                <TrafficChart
+                  samples={ticks}
+                  rate={rate}
+                  latencyMs={latency}
+                  source={trafficSource}
+                  capacity={CAPACITY}
+                />
+
+                <PeerList
+                  peers={peers}
+                  selfName={selected.hostname}
+                  selfIp={node?.ipv4_cidr ?? node?.ipv4 ?? selected.ipv4 ?? undefined}
+                />
+
+                <Topology
+                  node={node}
+                  peers={peers}
+                  online={counts.online}
+                  p2p={counts.p2p}
+                  relay={counts.relay}
+                  unknown={counts.unknown}
+                  hostname={selected.hostname}
+                  configuredServers={selected.peers.map((p) => p.uri)}
+                  instanceRunning={selected.status.state === 'running'}
+                  updatedAtMs={topoUpdatedAt}
+                />
+              </>
+            ) : (
+              <section className="panel empty">
+                <p>左侧选择一个实例</p>
               </section>
+            )}
+          </main>
 
-              <TrafficChart
-                samples={ticks}
-                rate={rate}
-                latencyMs={latency}
-                source={trafficSource}
-                capacity={CAPACITY}
-              />
-
-              <PeerList
-                peers={peers}
-                selfName={selected.hostname}
-                selfIp={node?.ipv4_cidr ?? node?.ipv4 ?? selected.ipv4 ?? undefined}
-              />
-
-              <Topology
-                node={node}
-                peers={peers}
-                online={counts.online}
-                p2p={counts.p2p}
-                relay={counts.relay}
-                unknown={counts.unknown}
-                hostname={selected.hostname}
-                configuredServers={selected.peers.map((p) => p.uri)}
-                instanceRunning={selected.status.state === 'running'}
-                updatedAtMs={topoUpdatedAt}
-              />
-            </>
-          ) : (
-            <section className="panel empty">
-              <p>左侧选择一个实例</p>
-            </section>
-          )}
-        </main>
-
-        <DetailPanel
-          view={selected}
-          node={node}
-          routes={routes}
-          log={log}
-          onRefreshLog={refreshLog}
-          logBusy={logBusy}
-        />
-      </div>
+          <DetailPanel
+            view={selected}
+            node={node}
+            routes={routes}
+            log={log}
+            onRefreshLog={refreshLog}
+            logBusy={logBusy}
+          />
+        </div>
+      )}
 
       {editTarget && (
         <InstanceDialog

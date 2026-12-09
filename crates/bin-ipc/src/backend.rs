@@ -16,14 +16,19 @@ use bin_config::time::now_iso8601;
 use bin_config::{
     BinPaths, InstanceConfig, InstanceKind, KernelChannel, ListenersSection, PeerEntry, ProxyNetwork,
 };
-use bin_instance::{detect_subnet_conflicts, InstanceManager};
+use bin_instance::{detect_subnet_conflicts, InstanceManager, TrafficSource};
 use bin_kernel::KernelVersion;
-use bin_state::{FaultCode, InstanceStatus, MetricsRing, MetricsTick, Rate, DEFAULT_CAPACITY};
+use bin_rpc::RouteCost;
+use bin_state::{
+    FaultCode, Health, InstanceState, InstanceStatus, MetricsRing, MetricsTick, PeerSnapshot, Rate,
+    DEFAULT_CAPACITY,
+};
 
 use crate::dto::{
-    CreateInstanceInput, ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample,
-    MetricsView, NodeView, PreflightIssue, PreflightReport, RoutesView, RunningView, SystemView,
-    TopologyView, UpdateInstanceInput, VerifyView,
+    CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals, DashboardView,
+    ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NodeView,
+    PreflightIssue, PreflightReport, RoutesView, RunningView, SystemView, TopologyView,
+    UpdateInstanceInput, VerifyView,
 };
 use crate::error::{code, IpcError};
 use crate::events::AppEvent;
@@ -35,6 +40,13 @@ const STOP_GRACE_MS: u64 = 1_500;
 /// 启动后头几秒内核 RPC 端口未必就绪，此刻采样只会制造
 /// 「内部错误」故障事件与假 Degraded 状态，先静默跳过。
 const RPC_GRACE_MS: u64 = 3_000;
+
+/// 总览页的采样新鲜度阈值。
+///
+/// 桌面端采集线程按 1Hz 把采样灌进环形缓冲，所以总览几乎永远「命中缓存」；
+/// 这个 TTL 只给两种场景兜底：采集线程没起（CLI `ipc call`）、实例刚被外部拉起。
+/// 没有它，总览每 2s 会对 N 个实例各 spawn 一次 `easytier-cli`。
+const DASHBOARD_TTL_MS: u64 = 2_500;
 
 pub struct Backend {
     inner: Mutex<Inner>,
@@ -51,6 +63,9 @@ struct Inner {
     last_pushed: BTreeMap<String, InstanceStatus>,
     /// 每个实例本次启动的时间戳（ms），用于启动宽限判断。
     started_at: BTreeMap<String, u64>,
+    /// 每个实例最近一次采样的字节来源。总览页要标「估算值」，
+    /// 不能让前端拿 0 去猜——0 既可能是没流量，也可能是没数据。
+    sources: BTreeMap<String, TrafficSource>,
 }
 
 impl Backend {
@@ -74,6 +89,7 @@ impl Backend {
                 metrics: BTreeMap::new(),
                 last_pushed: BTreeMap::new(),
                 started_at: BTreeMap::new(),
+                sources: BTreeMap::new(),
             }),
         })
     }
@@ -275,6 +291,7 @@ impl Backend {
         inner.metrics.remove(id);
         inner.last_pushed.remove(id);
         inner.started_at.remove(id);
+        inner.sources.remove(id);
         Ok(())
     }
 
@@ -316,6 +333,7 @@ impl Backend {
         inner.metrics.remove(id);
         inner.mgr.forget_observations(id);
         inner.started_at.remove(id);
+        inner.sources.remove(id);
         inner.last_pushed.insert(id.to_string(), st);
         inner.view(id)
     }
@@ -327,6 +345,7 @@ impl Backend {
                 let st = inner.mgr.stop(id, STOP_GRACE_MS).map_err(IpcError::from)?;
                 inner.metrics.remove(id);
                 inner.mgr.forget_observations(id);
+                inner.sources.remove(id);
                 inner.last_pushed.insert(id.to_string(), st);
             }
         }
@@ -394,6 +413,7 @@ impl Backend {
         if inner.mgr.is_running(id) {
             if let Ok(sample) = inner.mgr.sample(id) {
                 traffic_source = sample.traffic_source;
+                inner.sources.insert(id.to_string(), sample.traffic_source);
                 let tick = MetricsTick {
                     at_ms: now_ms(),
                     tx_bytes: sample.tx_bytes,
@@ -439,6 +459,83 @@ impl Backend {
         let inner = self.lock();
         let routes = inner.mgr.cli_client(id)?.routes().map_err(IpcError::from)?;
         Ok(RoutesView(routes))
+    }
+
+    // -- 总览（仪表盘） ------------------------------------------------------
+
+    /// 一次调用拿到所有实例的聚合视图。
+    ///
+    /// 设计要点：
+    /// 1. **不重复采样**。数据来自采集线程已填好的环形缓冲，只有「真的过期」才补采一次；
+    ///    没有 TTL 兜底的话，总览每 2s 会给 N 个实例各 spawn 一次 `easytier-cli`；
+    /// 2. **单实例失败不冒泡**。某个实例 RPC 死了不该让整个总览报错，
+    ///    失败只体现在 `sampling.failed` 与该卡片的 `stale_ms` 上；
+    /// 3. `fast = true` 只读缓存不采样，给首屏用（否则首屏要等 N × 采样超时）。
+    pub fn dashboard(&self, fast: bool) -> Result<DashboardView, IpcError> {
+        let mut inner = self.lock();
+        let now = now_ms();
+        let all = inner.mgr.list().map_err(IpcError::from)?;
+        let conflicts = detect_subnet_conflicts(&all);
+
+        let mut sampling = DashboardSampling {
+            fast,
+            ..Default::default()
+        };
+        let mut rows = Vec::with_capacity(all.len());
+
+        for cfg in &all {
+            let status = inner
+                .mgr
+                .status(&cfg.id)
+                .unwrap_or_else(|_| InstanceStatus::new(&cfg.id, &cfg.kernel_version, now_iso8601()));
+            let running = status.state == InstanceState::Running;
+
+            let age = inner
+                .metrics
+                .get(&cfg.id)
+                .and_then(|r| r.last())
+                .map(|t| now.saturating_sub(t.at_ms));
+            let in_grace = inner
+                .started_at
+                .get(&cfg.id)
+                .is_some_and(|&t0| now.saturating_sub(t0) < RPC_GRACE_MS);
+
+            if needs_sample(running, age, in_grace, fast) {
+                match inner.mgr.sample(&cfg.id) {
+                    Ok(sample) => {
+                        inner.started_at.remove(&cfg.id);
+                        let tick = MetricsTick {
+                            at_ms: now,
+                            tx_bytes: sample.tx_bytes,
+                            rx_bytes: sample.rx_bytes,
+                            latency_ms: sample.latency_ms,
+                        };
+                        inner
+                            .metrics
+                            .entry(cfg.id.clone())
+                            .or_insert_with(|| MetricsRing::new(DEFAULT_CAPACITY))
+                            .push(tick);
+                        inner.sources.insert(cfg.id.clone(), sample.traffic_source);
+                        sampling.sampled += 1;
+                    }
+                    Err(_) => sampling.failed += 1,
+                }
+            } else if !running || in_grace {
+                sampling.skipped += 1;
+            } else {
+                sampling.cached += 1;
+            }
+
+            rows.push(inner.dashboard_row(cfg, &status, &conflicts, now, running));
+        }
+
+        let totals = totals_of(&rows);
+        Ok(DashboardView {
+            generated_at_ms: now,
+            instances: rows,
+            totals,
+            sampling,
+        })
     }
 
     pub fn log_tail(&self, id: &str, lines: Option<usize>) -> Result<LogTail, IpcError> {
@@ -499,6 +596,7 @@ impl Backend {
                 Ok(sample) => {
                     // 首次采样成功：结束启动宽限，下一轮起按常轨采集。
                     inner.started_at.remove(&id);
+                    inner.sources.insert(id.clone(), sample.traffic_source);
                     let tick = MetricsTick {
                         at_ms: now_ms(),
                         tx_bytes: sample.tx_bytes,
@@ -604,9 +702,65 @@ impl Inner {
         }
     }
 
+    /// 把一个实例压成总览卡片需要的那几个字段。
+    ///
+    /// 全部取自「已有的内存状态」：环形缓冲（速率/延迟/新鲜度）、
+    /// peers 快照（链路计数）、状态机（状态/健康/故障）。不在这里发起任何 IO。
+    fn dashboard_row(
+        &self,
+        cfg: &InstanceConfig,
+        status: &InstanceStatus,
+        conflicts: &[(String, String)],
+        now: u64,
+        running: bool,
+    ) -> DashboardInstance {
+        let (rate, latency, last_at) = match self.metrics.get(&cfg.id) {
+            Some(r) => (r.latest_rate(), r.avg_latency(), r.last().map(|t| t.at_ms)),
+            None => (Rate::default(), None, None),
+        };
+        // 未运行时不读 peers 快照：那是上次运行残留，画到卡片上就是假数据。
+        let peers: Vec<PeerSnapshot> = if running {
+            self.mgr.peers_snapshot(&cfg.id)
+        } else {
+            Vec::new()
+        };
+        let (online, p2p, relay, unknown) = count_links(&peers);
+
+        DashboardInstance {
+            id: cfg.id.clone(),
+            name: cfg.name.clone(),
+            kind: cfg.kind,
+            state: status.state,
+            state_label: status.state.label().to_string(),
+            health: status.health(),
+            health_label: status.health_label().to_string(),
+            network_name: cfg.network.name.clone(),
+            ipv4: cfg.network.ipv4.clone(),
+            online,
+            p2p,
+            relay,
+            unknown,
+            rate,
+            avg_latency_ms: latency,
+            traffic_source: self
+                .sources
+                .get(&cfg.id)
+                .copied()
+                .unwrap_or(TrafficSource::None),
+            since: status.since.clone(),
+            restart_count: status.restart_count,
+            fault: status.fault,
+            conflict_count: conflicts
+                .iter()
+                .filter(|(a, b)| a == &cfg.id || b == &cfg.id)
+                .count(),
+            stale_ms: stale_of(now, last_at, running),
+            has_data: last_at.is_some(),
+        }
+    }
+
     /// 只在状态真的变了时推 —— 否则 1Hz 轮询会变成 1Hz 重渲染。
-    fn push_status(&mut self, id: &str, out: &mut Vec<AppEvent>) {
-        let Ok(status) = self.mgr.status(id) else {
+    fn push_status(&mut self, id: &str, out: &mut Vec<AppEvent>) {        let Ok(status) = self.mgr.status(id) else {
             return;
         };
         if self.last_pushed.get(id) == Some(&status) {
@@ -617,6 +771,98 @@ impl Inner {
             out.push(AppEvent::Instance { view });
         }
     }
+}
+
+/// 本轮是否需要补采一次。
+///
+/// 四个「不采」条件都很重要：
+/// - 没在跑：没有 RPC 端口，采必失败；
+/// - 启动宽限内：内核刚拉起，RPC 还没就绪，采了只会制造假故障；
+/// - fast 首屏：先让界面出来，下一拍再补；
+/// - 缓存还新鲜：采集线程已经在 1Hz 填环，再采就是重复劳动。
+fn needs_sample(running: bool, age_ms: Option<u64>, in_grace: bool, fast: bool) -> bool {
+    if !running || in_grace || fast {
+        return false;
+    }
+    age_ms.map(|a| a > DASHBOARD_TTL_MS).unwrap_or(true)
+}
+
+/// 采样新鲜度（毫秒）。未运行或从未采到 → 0，前端据此决定是否显示「数据滞后」。
+fn stale_of(now: u64, last_at: Option<u64>, running: bool) -> u64 {
+    match (running, last_at) {
+        (true, Some(t)) => now.saturating_sub(t),
+        _ => 0,
+    }
+}
+
+/// 远端链路计数。`Local` 不计入任何一项 —— 与 `diff_peers` 的口径保持一致，
+/// 否则总览的「在线节点」会比详情页多出本机直连的条目。
+fn count_links(peers: &[PeerSnapshot]) -> (usize, usize, usize, usize) {
+    let mut p2p = 0usize;
+    let mut relay = 0usize;
+    let mut unknown = 0usize;
+    for p in peers {
+        match &p.cost {
+            RouteCost::P2p => p2p += 1,
+            RouteCost::Relay => relay += 1,
+            RouteCost::Local => {}
+            RouteCost::Unknown(_) => unknown += 1,
+        }
+    }
+    (peers.len(), p2p, relay, unknown)
+}
+
+/// 汇总。纯函数，便于单测覆盖「加权延迟」「估算实例数」这类容易算错的地方。
+fn totals_of(rows: &[DashboardInstance]) -> DashboardTotals {
+    let mut t = DashboardTotals {
+        instances: rows.len(),
+        ..Default::default()
+    };
+    let (mut w_sum, mut w_n, mut s_sum, mut s_n) = (0.0f64, 0usize, 0.0f64, 0usize);
+
+    for r in rows {
+        if r.state == InstanceState::Running {
+            t.running += 1;
+        } else {
+            t.idle += 1;
+        }
+        if r.fault.is_some() {
+            t.faulted += 1;
+        }
+        if r.health == Health::Degraded {
+            t.degraded += 1;
+        }
+        t.online += r.online;
+        t.p2p += r.p2p;
+        t.relay += r.relay;
+        t.unknown += r.unknown;
+        t.tx_bps = t.tx_bps.saturating_add(r.rate.tx_bps);
+        t.rx_bps = t.rx_bps.saturating_add(r.rate.rx_bps);
+        if r.traffic_source != TrafficSource::Stats && r.has_data {
+            t.estimated += 1;
+        }
+        if r.conflict_count > 0 {
+            t.conflicts += 1;
+        }
+        if let Some(l) = r.avg_latency_ms {
+            s_sum += l;
+            s_n += 1;
+            // 按在线节点数加权：10 个节点的 5ms 比 1 个节点的 300ms 更能代表体感。
+            if r.online > 0 {
+                w_sum += l * r.online as f64;
+                w_n += r.online;
+            }
+        }
+    }
+
+    t.avg_latency_ms = if w_n > 0 {
+        Some(w_sum / w_n as f64)
+    } else if s_n > 0 {
+        Some(s_sum / s_n as f64)
+    } else {
+        None
+    };
+    t
 }
 
 fn kernel_view(paths: &BinPaths, m: &bin_kernel::KernelManifest) -> KernelView {
@@ -1045,5 +1291,122 @@ mod tests {
             rx_bps: 0,
         });
         assert_eq!(unit, "KiB/s");
+    }
+
+    // -- 仪表盘 -------------------------------------------------------------
+
+    fn dash(
+        id: &str,
+        state: InstanceState,
+        online: usize,
+        tx_bps: u64,
+        lat: Option<f64>,
+        src: TrafficSource,
+    ) -> DashboardInstance {
+        DashboardInstance {
+            id: id.into(),
+            name: id.into(),
+            kind: InstanceKind::Tun,
+            state,
+            state_label: state.label().to_string(),
+            health: if state == InstanceState::Running {
+                Health::Healthy
+            } else {
+                Health::Down
+            },
+            health_label: "x".into(),
+            network_name: "net".into(),
+            ipv4: Some("10.0.0.1".into()),
+            online,
+            p2p: online,
+            relay: 0,
+            unknown: 0,
+            rate: Rate {
+                tx_bps,
+                rx_bps: 0,
+            },
+            avg_latency_ms: lat,
+            traffic_source: src,
+            since: "2026-12-08T00:00:00Z".into(),
+            restart_count: 0,
+            fault: None,
+            conflict_count: 0,
+            stale_ms: 0,
+            has_data: lat.is_some(),
+        }
+    }
+
+    #[test]
+    fn dashboard_totals_weight_latency_by_online() {
+        let rows = vec![
+            dash("a", InstanceState::Running, 9, 100, Some(10.0), TrafficSource::Stats),
+            dash("b", InstanceState::Running, 1, 50, Some(300.0), TrafficSource::PeerFallback),
+            dash("c", InstanceState::Stopped, 0, 0, None, TrafficSource::None),
+        ];
+        let t = totals_of(&rows);
+
+        assert_eq!(t.instances, 3);
+        assert_eq!(t.running, 2);
+        assert_eq!(t.idle, 1);
+        assert_eq!(t.online, 10);
+        assert_eq!(t.tx_bps, 150);
+        assert_eq!(t.estimated, 1, "peer_fallback 必须计入估算实例数");
+        // 未加权平均是 155，加权后 (10*9 + 300*1)/10 = 39 —— 这个差别正是测试的意义
+        let lat = t.avg_latency_ms.unwrap();
+        assert!((lat - 39.0).abs() < 1e-9, "got {lat}");
+    }
+
+    #[test]
+    fn needs_sample_respects_ttl_grace_and_fast() {
+        assert!(
+            needs_sample(true, None, false, false),
+            "running without any sample must sample"
+        );
+        assert!(needs_sample(true, Some(DASHBOARD_TTL_MS + 1), false, false));
+        assert!(
+            !needs_sample(true, Some(100), false, false),
+            "fresh ring (1Hz collector) must be reused"
+        );
+        assert!(
+            !needs_sample(true, Some(DASHBOARD_TTL_MS + 1), false, true),
+            "fast mode must never spawn easytier-cli"
+        );
+        assert!(
+            !needs_sample(true, Some(DASHBOARD_TTL_MS + 1), true, false),
+            "startup grace: RPC not ready yet"
+        );
+        assert!(!needs_sample(false, None, false, false), "stopped never samples");
+    }
+
+    #[test]
+    fn dashboard_lists_stopped_instances_without_sampling() {
+        let (b, base) = backend();
+        b.create_instance(input("a")).unwrap();
+        b.create_instance(input("b")).unwrap();
+
+        let d = b.dashboard(false).unwrap();
+        assert_eq!(d.instances.len(), 2);
+        assert_eq!(d.totals.instances, 2);
+        assert_eq!(d.totals.running, 0);
+        assert_eq!(d.sampling.sampled, 0, "nothing running → zero spawns");
+        assert_eq!(d.sampling.failed, 0);
+        assert_eq!(d.sampling.skipped, 2);
+        assert!(d.instances.iter().all(|r| !r.has_data && r.stale_ms == 0));
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn dashboard_counts_duplicate_virtual_ip() {
+        let (b, base) = backend();
+        b.create_instance(input("a")).unwrap();
+        // 与 a 同虚拟 IP（input() 固定 10.126.126.10）
+        b.create_instance(input("b")).unwrap();
+
+        let d = b.dashboard(true).unwrap();
+        assert!(d.instances.iter().all(|r| r.conflict_count == 1));
+        assert_eq!(d.totals.conflicts, 2, "两个实例都参与冲突");
+
+        let _ = std::fs::remove_dir_all(base);
     }
 }

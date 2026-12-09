@@ -329,6 +329,90 @@ export interface PreflightReport {
   issues: PreflightIssue[];
 }
 
+// -- 仪表盘（总览页） ---------------------------------------------------------
+// 与 `bin-ipc/src/dto.rs` 的 Dashboard* 一一对应。总览一次拿全量，
+// 不再对每个实例调 metrics/topology/node（那是 3N 次调用 + N 次子进程）。
+
+export interface DashboardInstance {
+  id: string;
+  name: string;
+  kind: InstanceKind;
+  state: InstanceState;
+  state_label: string;
+  health: Health;
+  health_label: string;
+  network_name: string;
+  ipv4?: string;
+  online: number;
+  p2p: number;
+  relay: number;
+  unknown: number;
+  rate: Rate;
+  avg_latency_ms?: number;
+  traffic_source: TrafficSource;
+  since: string;
+  restart_count: number;
+  fault?: FaultCodeName;
+  conflict_count: number;
+  /** 最近一次采样距今毫秒；`has_data === false` 时为 0。 */
+  stale_ms: number;
+  /** false 表示从未采到数据，界面要显示「等待采样」而不是 0 B/s。 */
+  has_data: boolean;
+}
+
+export interface DashboardTotals {
+  instances: number;
+  running: number;
+  idle: number;
+  faulted: number;
+  degraded: number;
+  online: number;
+  p2p: number;
+  relay: number;
+  unknown: number;
+  /** 各实例瞬时速率之和。**近似值**，界面必须标 `≈`。 */
+  tx_bps: number;
+  rx_bps: number;
+  avg_latency_ms?: number;
+  /** 吞吐为估算值的实例数。 */
+  estimated: number;
+  conflicts: number;
+}
+
+export interface DashboardSampling {
+  sampled: number;
+  cached: number;
+  failed: number;
+  skipped: number;
+  fast: boolean;
+}
+
+export interface DashboardView {
+  generated_at_ms: number;
+  instances: DashboardInstance[];
+  totals: DashboardTotals;
+  sampling: DashboardSampling;
+}
+
+/** 全站告警/故障文案。数字码稳定，文案可改。 */
+export const FAULT_LABELS: Record<FaultCodeName, string> = {
+  kernel_missing: '缺少内核',
+  kernel_not_executable: '内核不可执行',
+  kernel_probe_failed: '内核探测失败',
+  kernel_checksum_mismatch: '内核校验不通过',
+  kernel_unsupported: '内核版本不支持',
+  launch_failed: '拉起内核失败',
+  port_conflict: '端口被占用',
+  crash_loop: '反复崩溃',
+  subnet_conflict: '虚拟 IP 冲突',
+  config_invalid: '配置不合法',
+  secret_unavailable: '密钥不可用',
+  rpc_unreachable: '控制面失联',
+  permission_required: '需要管理员权限',
+  tun_driver_missing: '缺少 TUN 驱动',
+  tun_name_in_use: 'TUN 设备名被占用',
+};
+
 // -- 入参（camelCase，与 Rust `#[serde(rename_all = "camelCase")]` 对齐）------
 
 /** `create_instance` 入参。密钥明文只走这条路径，DTO 里永不回传。 */

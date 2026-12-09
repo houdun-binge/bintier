@@ -301,6 +301,67 @@ export function createMockBridge() {
       case 'listener_defaults':
         return { tcp: 11010, udp: 11010, wg: 0, ws: false } as T;
 
+      case 'dashboard_summary': {
+        const last = ring[ring.length - 1];
+        const prev = ring[ring.length - 2] ?? last;
+        const dt = Math.max(1, last.at_ms - prev.at_ms) / 1000;
+        const rows = instances.map((i) => {
+          const running = i.status.state === 'running';
+          return {
+            id: i.id,
+            name: i.name,
+            kind: i.kind,
+            state: i.status.state,
+            state_label: i.state_label,
+            health: i.health,
+            health_label: i.health_label,
+            network_name: i.network_name,
+            ipv4: i.ipv4,
+            online: running ? topology.diff.online : 0,
+            p2p: running ? topology.diff.p2p : 0,
+            relay: running ? topology.diff.relay : 0,
+            unknown: running ? topology.diff.unknown : 0,
+            rate: running
+              ? {
+                  tx_bps: Math.round((last.tx_bytes - prev.tx_bytes) / dt),
+                  rx_bps: Math.round((last.rx_bytes - prev.rx_bytes) / dt),
+                }
+              : { tx_bps: 0, rx_bps: 0 },
+            avg_latency_ms: running ? 18.4 : undefined,
+            traffic_source: running ? 'stats' : 'none',
+            since: i.status.since,
+            restart_count: i.status.restart_count,
+            fault: i.status.fault,
+            conflict_count: 0,
+            stale_ms: 0,
+            has_data: running,
+          };
+        });
+        const sum = (pick: (r: (typeof rows)[number]) => number) =>
+          rows.reduce((acc, r) => acc + pick(r), 0);
+        return {
+          generated_at_ms: Date.now(),
+          instances: rows,
+          totals: {
+            instances: rows.length,
+            running: rows.filter((r) => r.state === 'running').length,
+            idle: rows.filter((r) => r.state !== 'running').length,
+            faulted: rows.filter((r) => r.fault).length,
+            degraded: rows.filter((r) => r.health === 'degraded').length,
+            online: sum((r) => r.online),
+            p2p: sum((r) => r.p2p),
+            relay: sum((r) => r.relay),
+            unknown: sum((r) => r.unknown),
+            tx_bps: sum((r) => r.rate.tx_bps),
+            rx_bps: sum((r) => r.rate.rx_bps),
+            avg_latency_ms: 18.4,
+            estimated: 0,
+            conflicts: 0,
+          },
+          sampling: { sampled: 0, cached: rows.length, failed: 0, skipped: 0, fast: Boolean(args?.fast) },
+        } as unknown as T;
+      }
+
       case 'list_instances':
         return instances.map((i) => ({ ...i })) as unknown as T;
 

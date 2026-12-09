@@ -27,6 +27,7 @@ pub const UNKNOWN_COMMAND: &str = "B1006";
 /// 命令清单。**顺序不影响语义**，仅用于文档与测试。
 pub const COMMANDS: &[&str] = &[
     "system_info",
+    "dashboard_summary",
     "listener_defaults",
     "list_instances",
     "get_instance",
@@ -54,6 +55,11 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
     match name {
         // -- 系统 ---------------------------------------------------------
         "system_info" => out(backend.system_info()?),
+        "dashboard_summary" => {
+            // `fast: true` = 只读缓存不采样，给首屏用。
+            let fast = args.get("fast").and_then(Value::as_bool).unwrap_or(false);
+            out(backend.dashboard(fast)?)
+        }
         "listener_defaults" => out(crate::backend::default_listeners()),
 
         // -- 实例查询 -----------------------------------------------------

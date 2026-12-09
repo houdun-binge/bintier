@@ -8,7 +8,7 @@
 
 use bin_config::{AdvancedFlags, InstanceKind, ListenersSection, PeerEntry, ProxyNetwork};
 use bin_rpc::{NodeInfo, RouteInfo};
-use bin_state::{Health, InstanceStatus, MetricsTick, PeerSnapshot, Rate, TopologyDiff};
+use bin_state::{Health, InstanceState, InstanceStatus, MetricsTick, PeerSnapshot, Rate, TopologyDiff};
 use serde::{Deserialize, Serialize};
 
 // ---------------------------------------------------------------------------
@@ -238,6 +238,102 @@ pub struct LogTail {
     pub lines: Vec<String>,
     /// 文件比请求的行数更长（UI 可提示"仅显示末尾"）。
     pub truncated: bool,
+}
+
+// ---------------------------------------------------------------------------
+// 仪表盘（总览页）
+// ---------------------------------------------------------------------------
+
+/// 单个实例在总览页的投影。
+///
+/// 比 [`InstanceView`] 轻：不带配置细节（listeners / advanced / peers 列表），
+/// 只带「一眼要看到的东西」+ 采样新鲜度。总览页一次拿全量，不再逐个实例
+/// 调 `metrics` / `topology` / `node`（那是 3N 次调用、N 次子进程）。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DashboardInstance {
+    pub id: String,
+    pub name: String,
+    pub kind: InstanceKind,
+    pub state: InstanceState,
+    pub state_label: String,
+    pub health: Health,
+    pub health_label: String,
+    pub network_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ipv4: Option<String>,
+
+    /// 远端节点分项计数（`local` 成本不计入，与拓扑 diff 口径一致）。
+    pub online: usize,
+    pub p2p: usize,
+    pub relay: usize,
+    pub unknown: usize,
+
+    pub rate: Rate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avg_latency_ms: Option<f64>,
+    /// 流量来源。`stats` 之外都是估算，总览必须标注。
+    pub traffic_source: bin_instance::TrafficSource,
+
+    pub since: String,
+    pub restart_count: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fault: Option<FaultCodeType>,
+    /// 与其它实例虚拟 IP 重复的数量。
+    pub conflict_count: usize,
+
+    /// 最近一次采样距今毫秒。`has_data == false` 时为 0。
+    pub stale_ms: u64,
+    /// 是否采到过数据。`false` 时前端显示「等待采样」，不能显示 0 B/s。
+    pub has_data: bool,
+}
+
+/// `FaultCode` 的公开别名：DTO 里出现的是错误码（`E1001`），不是内部枚举细节。
+pub type FaultCodeType = bin_state::FaultCode;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct DashboardTotals {
+    pub instances: usize,
+    pub running: usize,
+    /// 非运行态（含已停止 / 已创建 / 异常）。
+    pub idle: usize,
+    pub faulted: usize,
+    pub degraded: usize,
+    pub online: usize,
+    pub p2p: usize,
+    pub relay: usize,
+    pub unknown: usize,
+    /// 各实例瞬时速率之和。**近似值**：各实例采样时刻不同，前端必须标 `≈`。
+    pub tx_bps: u64,
+    pub rx_bps: u64,
+    /// 按在线节点数加权的平均延迟；无权重时退化为算术平均。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avg_latency_ms: Option<f64>,
+    /// 吞吐为估算值的实例数（`traffic_source != stats`）。
+    pub estimated: usize,
+    /// 参与虚拟 IP 冲突的实例数。
+    pub conflicts: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DashboardSampling {
+    /// 本轮真正触发了采样的实例数（正常情况下应接近 0：采集线程已按 1Hz 填环）。
+    pub sampled: usize,
+    /// 直接复用环形缓冲的实例数。
+    pub cached: usize,
+    /// 采样失败数（单实例失败不冒泡，只在卡片上体现为「数据滞后」）。
+    pub failed: usize,
+    /// 未采样：未运行，或仍在启动宽限内。
+    pub skipped: usize,
+    /// 本轮是否为 fast 模式（只读缓存，不采样）。
+    pub fast: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DashboardView {
+    pub generated_at_ms: u64,
+    pub instances: Vec<DashboardInstance>,
+    pub totals: DashboardTotals,
+    pub sampling: DashboardSampling,
 }
 
 // ---------------------------------------------------------------------------

@@ -12,8 +12,8 @@ use tauri::State;
 
 use bin_config::ListenersSection;
 use bin_ipc::{
-    CreateInstanceInput, ImportKernelInput, InstanceView, IpcError, KernelView, LogTail,
-    MetricsView, NodeView, PreflightReport, RoutesView, SystemView, TopologyView,
+    CreateInstanceInput, DashboardView, ImportKernelInput, InstanceView, IpcError, KernelView,
+    LogTail, MetricsView, NodeView, PreflightReport, RoutesView, SystemView, TopologyView,
     UpdateInstanceInput, VerifyView,
 };
 
@@ -43,6 +43,15 @@ pub fn system_info(state: State<'_, AppState>) -> Result<SystemView, IpcError> {
 #[tauri::command]
 pub fn listener_defaults() -> ListenersSection {
     bin_ipc::default_listeners()
+}
+
+/// 总览页聚合。一次调用覆盖所有实例，避免前端 3N 次调用。
+#[tauri::command]
+pub fn dashboard_summary(
+    state: State<'_, AppState>,
+    fast: Option<bool>,
+) -> Result<DashboardView, IpcError> {
+    state.backend.dashboard(fast.unwrap_or(false))
 }
 
 // -- 实例查询 ----------------------------------------------------------------
