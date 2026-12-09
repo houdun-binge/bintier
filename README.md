@@ -5,7 +5,7 @@ EasyTier 2.6.4 的 Windows 桌面管理器。用图形界面替代手写 TOML �
 > 内核默认 **EasyTier 2.6.4 Stable**（不跟随 2.7.x 预发布版）。
 
 <p align="center">
-  <a href="https://wenwu.me"><img src="https://wenwu.me/screenshot-bt.png" alt="官网：wenwu.me" width="720"></a>
+  <a href="https://wenwu.me"><img src="official-site.png" alt="官网：wenwu.me" width="720"></a>
   <br>
   <sub><b>官网 <a href="https://wenwu.me">wenwu.me</a></b> · 作者主页 · 姊妹项目 <a href="https://gitee.com/Ru_Liu/bineasytier">BinEasyTier</a></sub>
 </p>
