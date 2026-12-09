@@ -49,6 +49,8 @@ fn main() {
             commands::listener_defaults,
             commands::dashboard_summary,
             commands::list_instances,
+            commands::list_networks,
+            commands::purge_events,
             commands::get_instance,
             commands::preflight_instance,
             commands::instance_dir_path,

@@ -13,8 +13,8 @@ use tauri::{Manager, State};
 use bin_config::ListenersSection;
 use bin_ipc::{
     CreateInstanceInput, DashboardView, ImportKernelInput, InstanceView, IpcError, KernelView,
-    LogTail, MetricsView, NodeView, PreflightReport, RoutesView, SystemView, TopologyView,
-    UpdateInstanceInput, VerifyView,
+    LogTail, MetricsView, NetworkView, NodeView, PreflightReport, PurgeEventsView, RoutesView,
+    SystemView, TopologyView, UpdateInstanceInput, VerifyView,
 };
 
 use crate::AppState;
@@ -59,6 +59,18 @@ pub fn dashboard_summary(
 #[tauri::command]
 pub fn list_instances(state: State<'_, AppState>) -> Result<Vec<InstanceView>, IpcError> {
     state.backend.list_instances()
+}
+
+/// 按网络名聚合，供总览左侧网络栏使用。
+#[tauri::command]
+pub fn list_networks(state: State<'_, AppState>) -> Result<Vec<NetworkView>, IpcError> {
+    state.backend.networks()
+}
+
+/// 清掉指向已删除实例的事件（不动活实例的历史）。
+#[tauri::command]
+pub fn purge_events(state: State<'_, AppState>) -> Result<PurgeEventsView, IpcError> {
+    state.backend.purge_events()
 }
 
 #[tauri::command]

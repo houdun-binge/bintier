@@ -1495,6 +1495,105 @@ button.danger:hover:not(:disabled) {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 
+/* -- 网络侧栏 --------------------------------------------------------------
+ *
+ * v0.2 的第一刀：把「网络」这个维度先立起来，实例网格按网络收敛。
+ *
+ * 只在网络数 ≥2 时出现（由组件判断）：单网络的用户平白少掉 180px 宽的实例区，
+ * 换来的只是列表里多一行和标题一样的信息。
+ *
+ * 侧栏在滚动区**外面**、并且 sticky：实例多到要滚的时候，筛选条件必须一直可见，
+ * 否则滚到底部就不知道自己在看哪个网络。
+ */
+.dash-cols {
+  display: flex;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.dash-cols > .dash-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.net-rail {
+  flex: 0 0 168px;
+  align-self: flex-start;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, #141c26 0%, #111821 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.net-rail-head {
+  padding: 2px 8px 6px;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  color: var(--text-dim);
+}
+
+.net-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.net-item:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.net-item.is-on {
+  background: rgba(75, 163, 255, 0.14);
+}
+
+.net-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #33404f;
+}
+
+.net-dot.is-on {
+  background: var(--p2p);
+  box-shadow: 0 0 0 2px rgba(61, 220, 151, 0.16);
+}
+
+.net-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+
+.net-item.is-on .net-name {
+  color: #eaf3ff;
+}
+
+.net-count {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
 /* -- 状态带 -------------------------------------------------------------- */
 
 /* 这里原来是 5 张 KPI 卡：每张 86px 高、带边框和阴影、右下角还有一块迷你图形。
