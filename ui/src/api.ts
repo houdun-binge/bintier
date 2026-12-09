@@ -96,6 +96,8 @@ export const api = {
   probeKernel: (version: string) => call<KernelView>('probe_kernel', { version }),
   /** 以管理员重启（UAC）。成功后当前进程会自行退出。 */
   restartElevated: () => call<null>('restart_elevated'),
+  /** 退出程序（与托盘菜单「退出」同一条路径）。 */
+  quitApp: () => call<null>('quit_app'),
 };
 
 async function call<T>(name: string, args?: Record<string, unknown>): Promise<T> {

@@ -474,6 +474,21 @@ export default function App() {
           <button className="ghost" onClick={() => setKernelOpen(true)}>
             内核
           </button>
+          {/* 退出兜底：托盘菜单在 Windows 折叠区里可能弹不出来，不能把退出只挂在托盘上 */}
+          <button
+            className="ghost power"
+            title="退出 BinTier（正在运行的实例会保持当前状态，内核进程继续在后台）"
+            onClick={() => {
+              if (window.confirm('退出 BinTier？\n\n正在运行的实例不会被停止，内核进程会继续在后台跑。')) {
+                void api.quitApp();
+              }
+            }}
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+              <path d="M8 1.8v6.4" />
+              <path d="M4.1 4.3a5.6 5.6 0 1 0 7.8 0" />
+            </svg>
+          </button>
           <button onClick={() => setEditTarget('new')}>新建实例</button>
         </div>
       </header>

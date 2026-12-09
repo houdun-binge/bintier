@@ -8,7 +8,7 @@
 //! - 参数用 camelCase（Tauri 2 默认把 JS 的 `instanceId` 映射到 `instance_id`）；
 //! - 不在这里 `spawn` 子进程、不在这里读磁盘。
 
-use tauri::State;
+use tauri::{Manager, State};
 
 use bin_config::ListenersSection;
 use bin_ipc::{
@@ -186,6 +186,20 @@ pub fn instance_log(
     state.backend.log_tail(&instance_id, lines)
 }
 
+/// 退出程序。
+///
+/// 托盘菜单是主入口，但 Windows 只在进程有前台权限时才允许弹 `TrackPopupMenu`，
+/// 托盘图标默认又被塞进任务栏折叠区——两条叠加，用户可能根本找不到「退出」。
+/// 所以顶栏给一个等价入口，走同一条路：先置 QuitFlag 再 exit，
+/// 否则窗口的 CloseRequested 会把窗口藏起来、看起来像「点了没反应」。
+#[tauri::command]
+pub fn quit_app(app: tauri::AppHandle) {
+    if let Some(f) = app.try_state::<crate::tray::QuitFlag>() {
+        f.set();
+    }
+    app.exit(0);
+}
+
 /// 以管理员身份重启 BinTier（UAC）。TUN 组网必须提权，这是给 E5001 的逃生口。
 ///
 /// 成功后本进程自行退出，把位置让给新的提升实例——Job Object 会收走
@@ -198,6 +212,10 @@ pub fn restart_elevated(app: tauri::AppHandle) -> Result<(), IpcError> {
     // 用 Tauri 退出而不是 process::exit：后者不关窗口，任务栏会留幽灵条目。
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(300));
+        // 托盘会拦 CloseRequested，退出前必须先表明意图。
+        if let Some(f) = app.try_state::<crate::tray::QuitFlag>() {
+            f.set();
+        }
         app.exit(0);
     });
     Ok(())
