@@ -17,7 +17,7 @@ use bin_config::{
     BinPaths, InstanceConfig, InstanceKind, KernelChannel, ListenersSection, PeerEntry, ProxyNetwork,
 };
 use bin_instance::{detect_subnet_conflicts, InstanceManager, TrafficSource};
-use bin_kernel::KernelVersion;
+use bin_kernel::{KernelInstall, KernelVersion};
 use bin_rpc::RouteCost;
 use bin_state::{
     FaultCode, Health, InstanceState, InstanceStatus, MetricsRing, MetricsTick, PeerSnapshot, Rate,
@@ -104,7 +104,7 @@ impl Backend {
 
     fn with_options(paths: BinPaths, detach_children: bool) -> Result<Self, IpcError> {
         let mgr = InstanceManager::new(paths).map_err(IpcError::from)?;
-        Ok(Self {
+        let backend = Self {
             detach_children,
             inner: Mutex::new(Inner {
                 mgr,
@@ -114,7 +114,62 @@ impl Backend {
                 sources: BTreeMap::new(),
                 fault_seen: BTreeMap::new(),
             }),
-        })
+        };
+        backend.ensure_bundled_kernel();
+        Ok(backend)
+    }
+
+    /// 便携包自带内核的零配置导入。
+    ///
+    /// `<exe_dir>/kernel/` 里有 `core.exe` / `cli.exe` 就自动装进内核目录，
+    /// 版本问二进制自己（`-V`），用户无需手动导入。已装过同版本则跳过。
+    /// 任何失败只记事件流，不阻塞启动。
+    fn ensure_bundled_kernel(&self) {
+        let Some(dir) = bin_kernel::bundled_kernel_dir() else {
+            return;
+        };
+        let core = dir.join(bin_kernel::core_file_name());
+        let cli = dir.join(bin_kernel::cli_file_name());
+        let version = match bin_kernel::detect_version(&core) {
+            Ok(v) => v,
+            Err(e) => {
+                self.lock().record(
+                    "warn",
+                    "system",
+                    None,
+                    "system",
+                    format!("随包内核版本探测失败：{e}"),
+                );
+                return;
+            }
+        };
+        let inner = self.lock();
+        if inner.mgr.kernels().is_installed(&version) {
+            return;
+        }
+        let install: KernelInstall = match inner.mgr.kernels().import_bundled(&version, &core, &cli) {
+            Ok(i) => i,
+            Err(e) => {
+                inner.record(
+                    "warn",
+                    "system",
+                    None,
+                    "system",
+                    format!("随包内核导入失败：{e}"),
+                );
+                return;
+            }
+        };
+        // 导入后立刻探测：能力指纹决定启动参数，与手动导入同权。
+        let _ = inner.mgr.kernels().probe(&version);
+        let _ = install;
+        inner.record(
+            "info",
+            "system",
+            None,
+            "system",
+            format!("已自动导入随包内核 {version}"),
+        );
     }
 
     /// 使用默认根目录 `~/.bintier`。
