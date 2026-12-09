@@ -1,0 +1,1288 @@
+panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.056347300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.071095 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.085587 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.100285400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.114824 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.129469800 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.144023400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.158826900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.173336300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.187886200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.202415700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.216738 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.231016 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.245430 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.259712400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.274078600 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.288132200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.302523700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.316739900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.331017400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.345767200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.360460700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.374564 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.388796500 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.403051 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.417969700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.432234500 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"abc\", expected u32", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.446635900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.460863700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.476284400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.490955500 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:19.543283700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:17:59.688083300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:54.345709700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:54.501812500 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:54.632922 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:54.805250600 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:54.944927 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:55.085655400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:55.234620100 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:55.400594200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:55.490454300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:55.622453 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:55.714875100 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:55.851150100 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:56.012194200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:56.193880300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:56.378962700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:56.460092500 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:56.593627700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:56.758712900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:56.880325300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:57.004618200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:57.126882800 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:57.241783 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:57.339881200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:57.435973800 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:57.556825800 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:57.802766400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:57.931337300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:58.007813300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"abc\", expected u32", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:58.135416400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:58.263933300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:58.480248800 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:58.593708 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:37:58.702360900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.637775100 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.653278700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.668938 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.683835500 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.698074100 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.711952900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.725899300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.740133200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.754274200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.768093 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.781798 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.795920700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.810191600 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.824833800 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.838870400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.852812600 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.866663800 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.880221200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.893857100 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.907432400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.921043500 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.934741900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.948633700 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.962291900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.976080300 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:11.989585600 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:12.003252900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:12.017064 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"abc\", expected u32", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:12.030598900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:12.044381200 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:12.058315600 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:12.072291900 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: string \"xxx\", expected a boolean", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]panic occurred, if this is a bug, please report this issue on github (https://github.com/easytier/easytier/issues)
+    easytier version: 2.6.4-8428a89d
+    os: windows
+    arch: x86_64
+    panic is recorded in: easytier-panic.log
+    thread: main
+    time: 2026-12-09 18:46:12.086520400 +08:00
+    location: easytier\src\common\config.rs:636:75
+    panic info: called `Result::unwrap()` on an `Err` value: Error("invalid type: integer `12345`, expected a string", line: 0, column: 0)
+======================================================================
+Backtrace [
+    { fn: "BaseThreadInitThunk" },
+    { fn: "RtlUserThreadStart" },
+]
