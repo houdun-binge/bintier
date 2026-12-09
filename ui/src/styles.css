@@ -165,12 +165,18 @@ body {
   gap: 10px;
 }
 
+/* 品牌图标就是应用图标本身（crates/bintier-desktop/icons/icon.png 缩到 128px）。
+ * 图标是透明底手绘 B，外面不要再套渐变方块或描边，否则等于给图标加了个不相干的底座。 */
 .logo {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #1b6fd4, #46d6b0);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  display: block;
+  object-fit: contain;
+  -webkit-user-drag: none;
+  user-select: none;
+  /* 深色标题栏上压一点投影，避免棕色描边糊进背景 */
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
 }
 
 .brand-name {
