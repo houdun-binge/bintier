@@ -1,0 +1,934 @@
+//! 实例编排器。
+//!
+//! 这里是唯一允许同时碰配置、内核、端口、进程、密钥的地方；上层（Tauri 命令 /
+//! CLI）只做参数校验与展示，不直接调度子进程。
+
+use std::collections::BTreeMap;
+use std::process::ExitStatus;
+use std::time::{Duration, Instant};
+
+use bin_config::time::now_iso8601;
+use bin_config::{BinPaths, ConfigStore, InstanceConfig, InstanceKind, SecretRef, SecretStore};
+use bin_kernel::{KernelStore, KernelVersion};
+use bin_platform::{is_pid_alive, is_elevated, terminate_pid};
+use bin_process::{LaunchPlan, LaunchSpec, LaunchedProcess, PortAllocator};
+use bin_rpc::{CliClient, RpcEndpoint};
+use bin_state::{diff_peers, FaultCode, InstanceState, InstanceStatus, PeerSnapshot, TopologyDiff};
+
+use crate::error::{InstanceError, Result};
+
+/// 一次控制面采样的完整结果。
+///
+/// `peers()` / `stats()` 都是子进程调用（各约 20–60ms），1Hz 轮询下必须**一次拿全**：
+/// 拓扑 diff 与流量计数若来自不同时刻，曲线和拓扑会短暂对不上。
+#[derive(Debug, Clone, Default)]
+pub struct TopologySample {
+    pub diff: TopologyDiff,
+    /// 整机累计收发字节，用于算速率。
+    pub rx_bytes: u64,
+    pub tx_bytes: u64,
+    /// 远端 peer 平均延迟；无样本即 `None`。
+    pub latency_ms: Option<f64>,
+    /// 字节数的来源。UI 需要知道这份数据是不是降级的。
+    pub traffic_source: TrafficSource,
+}
+
+/// 流量数据来源。
+///
+/// 2.6.4 的 `stats` 给出单调递增计数器（`traffic_bytes_self_rx` 等），这是唯一
+/// 可安全求导的来源。`stats` 不可用时退化为累加 `peer[].rx_bytes` ——那是格式化过的
+/// 字符串（`"1.75 kB"`），精度只到 10 字节量级，**曲线会抖**，所以必须在 UI 上标注。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrafficSource {
+    /// 来自 `stats` 的计数器（可信）。
+    Stats,
+    /// 来自 `peer[].rx_bytes` 的量级估算（降级）。
+    PeerFallback,
+    /// 两个来源都没拿到。
+    #[default]
+    None,
+}
+
+impl TrafficSource {
+    pub fn is_degraded(&self) -> bool {
+        !matches!(self, Self::Stats)
+    }
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Stats => "内核计数器",
+            Self::PeerFallback => "链路估算",
+            Self::None => "无数据",
+        }
+    }
+}
+
+/// 对外暴露的运行信息。
+#[derive(Debug, Clone)]
+pub struct RunningInfo {
+    pub pid: u32,
+    pub rpc_port: u16,
+    pub log_path: std::path::PathBuf,
+    pub job_attached: bool,
+}
+
+pub struct InstanceManager {
+    store: ConfigStore,
+    kernels: KernelStore,
+    ports: PortAllocator,
+    secrets: Box<dyn SecretStore>,
+    running: BTreeMap<String, LaunchedProcess>,
+    statuses: BTreeMap<String, InstanceStatus>,
+    peers: BTreeMap<String, BTreeMap<String, PeerSnapshot>>,
+    /// 上次全量刷新 peer 的时刻：延迟只变一两个点时也定期推全量，
+    /// 否则拓扑图上延迟看起来永远「冻住」。
+    topo_last_full: BTreeMap<String, Instant>,
+}
+
+impl InstanceManager {
+    pub fn new(paths: BinPaths) -> Result<Self> {
+        paths.ensure_layout()?;
+        let store = ConfigStore::new(paths.clone());
+        let kernels = KernelStore::new(paths.kernels_dir());
+        let ports = PortAllocator::load(paths.ports_file())?;
+        let secrets = bin_config::secrets::open(&paths);
+        Ok(Self {
+            store,
+            kernels,
+            ports,
+            secrets,
+            running: BTreeMap::new(),
+            statuses: BTreeMap::new(),
+            peers: BTreeMap::new(),
+            topo_last_full: BTreeMap::new(),
+        })
+    }
+
+    pub fn paths(&self) -> &BinPaths {
+        self.store.paths()
+    }
+
+    pub fn store(&self) -> &ConfigStore {
+        &self.store
+    }
+
+    pub fn kernels(&self) -> &KernelStore {
+        &self.kernels
+    }
+
+    pub fn secret_strength(&self) -> bin_config::secrets::Strength {
+        self.secrets.strength()
+    }
+
+    // -- 查询 ---------------------------------------------------------------
+
+    pub fn list(&self) -> Result<Vec<InstanceConfig>> {
+        Ok(self.store.list_instances()?)
+    }
+
+    pub fn get(&self, id: &str) -> Result<InstanceConfig> {
+        Ok(self.store.instance(id)?)
+    }
+
+    pub fn status(&self, id: &str) -> Result<InstanceStatus> {
+        let cfg = self.store.instance(id)?;
+        Ok(self.reconcile(&cfg))
+    }
+
+    /// 把「内存状态 + 落盘 pid + 真实进程」三方对齐后再给出状态。
+    ///
+    /// 分离式拉起（CLI `instance start`）后宿主退出，`statuses` 是空的；
+    /// 若只看内存缓存，另一个 CLI / 新的桌面壳会把「内核在跑」报成「已创建」。
+    /// 反过来，内存里写着 Running 但句柄和落盘 pid 都不在了，也不能继续报运行中。
+    fn reconcile(&self, cfg: &InstanceConfig) -> InstanceStatus {
+        let mut st = self
+            .statuses
+            .get(&cfg.id)
+            .cloned()
+            .unwrap_or_else(|| {
+                let mut s = InstanceStatus::new(&cfg.id, &cfg.kernel_version, now_iso8601());
+                // 落盘 rpc_port 非零 = 启动过；没有活进程就是已停止，不是从未创建。
+                if cfg.runtime.rpc_port != 0 {
+                    s.state = InstanceState::Stopped;
+                }
+                s
+            });
+
+        match self.effective_running(&cfg.id) {
+            Some(run) => {
+                // 观测口径：进程活着即 Running。状态机不允许 Created→Running，
+                // 这里是跨进程恢复显示，直接落位。
+                if st.state != InstanceState::Running {
+                    st.state = InstanceState::Running;
+                    st.fault = None;
+                    st.rpc_unreachable = false;
+                }
+                st.pid = Some(run.pid);
+                st.rpc_port = run.rpc_port;
+            }
+            None => {
+                if st.state == InstanceState::Running {
+                    // 状态说在跑，但句柄和落盘 pid 都不在了。
+                    st.state = InstanceState::Stopped;
+                    st.pid = None;
+                    st.rpc_unreachable = false;
+                    st.since = now_iso8601();
+                }
+                if st.rpc_port == 0 {
+                    st.rpc_port = cfg.runtime.rpc_port;
+                }
+            }
+        }
+        st
+    }
+
+    pub fn running_info(&self, id: &str) -> Option<RunningInfo> {
+        if let Some(p) = self.running.get(id) {
+            return Some(RunningInfo {
+                pid: p.pid(),
+                rpc_port: p.rpc_port(),
+                log_path: p.log_path().to_path_buf(),
+                job_attached: p.job_warning().is_none(),
+            });
+        }
+        // 分离式拉起 / 上次宿主残留：按落盘 pid 判定。
+        self.effective_running(id)
+    }
+
+    pub fn is_running(&self, id: &str) -> bool {
+        self.running.contains_key(id) || self.effective_running(id).is_some()
+    }
+
+    /// 当前在跑的实例 id（按字母序，保证轮询顺序稳定）。
+    /// 含本进程托管的 + 分离式拉起仍存活的（按落盘 pid）。
+    pub fn running_ids(&self) -> Vec<String> {
+        let mut ids: Vec<String> = self.running.keys().cloned().collect();
+        if let Ok(list) = self.store.list_instances() {
+            for cfg in list {
+                if self.running.contains_key(&cfg.id) {
+                    continue;
+                }
+                if cfg.runtime.pid != 0 && is_pid_alive(cfg.runtime.pid) {
+                    ids.push(cfg.id.clone());
+                }
+            }
+        }
+        ids.sort();
+        ids.dedup();
+        ids
+    }
+
+    /// 实际在跑的运行时信息：优先本进程句柄，其次落盘 pid（分离式拉起）。
+    fn effective_running(&self, id: &str) -> Option<RunningInfo> {
+        if let Some(p) = self.running.get(id) {
+            return Some(RunningInfo {
+                pid: p.pid(),
+                rpc_port: p.rpc_port(),
+                log_path: p.log_path().to_path_buf(),
+                job_attached: p.job_warning().is_none(),
+            });
+        }
+        let cfg = self.store.instance(id).ok()?;
+        if cfg.runtime.pid != 0
+            && cfg.runtime.rpc_port != 0
+            && is_pid_alive(cfg.runtime.pid)
+        {
+            Some(RunningInfo {
+                pid: cfg.runtime.pid,
+                rpc_port: cfg.runtime.rpc_port,
+                log_path: self.store.paths().logs_dir(&cfg.id),
+                job_attached: false,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// 清掉落盘 pid（进程已退出或被本进程收割后调用）。
+    fn clear_persisted_pid(&self, id: &str) {
+        if let Ok(mut cfg) = self.store.instance(id) {
+            if cfg.runtime.pid != 0 {
+                cfg.runtime.pid = 0;
+                let _ = self.store.save_instance(&cfg);
+            }
+        }
+    }
+
+    /// 最近一次采样得到的 peer 快照（拓扑页首帧渲染用）。
+    pub fn peers_snapshot(&self, id: &str) -> Vec<PeerSnapshot> {
+        self.peers
+            .get(id)
+            .map(|m| m.values().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// 丢弃某个实例的观测缓存（重启后旧计数不应继续参与速率计算）。
+    pub fn forget_observations(&mut self, id: &str) {
+        self.peers.remove(id);
+        self.topo_last_full.remove(id);
+    }
+
+    /// 轮换网络密钥。实例运行中不允许调用——`core.toml` 已被读取。
+    pub fn rotate_secret(&mut self, id: &str, network_secret: &str) -> Result<InstanceConfig> {
+        if network_secret.trim().is_empty() {
+            return Err(InstanceError::Preflight {
+                code: FaultCode::SecretUnavailable,
+                hint: "network secret must not be empty".into(),
+            });
+        }
+        if self.running.contains_key(id) {
+            return Err(InstanceError::AlreadyRunning(id.to_string()));
+        }
+        let mut cfg = self.store.instance(id)?;
+        let secret_ref = self.secrets.put(&cfg.id.clone(), network_secret)?;
+        cfg.network.secret_ref = secret_ref.to_string();
+        self.store.save_instance(&cfg)?;
+        Ok(cfg)
+    }
+
+    // -- 创建 ---------------------------------------------------------------
+
+    /// 写入密钥并落盘实例。密钥缺失直接拒绝，绝不明文写进 `.bin.toml`。
+    pub fn create(&mut self, mut cfg: InstanceConfig, network_secret: &str) -> Result<InstanceConfig> {
+        if network_secret.trim().is_empty() {
+            return Err(InstanceError::Preflight {
+                code: FaultCode::SecretUnavailable,
+                hint: "network secret must not be empty".into(),
+            });
+        }
+        let secret_ref = self.secrets.put(&cfg.id.clone(), network_secret)?;
+        cfg.network.secret_ref = secret_ref.to_string();
+        self.store.create_instance(&cfg)?;
+        Ok(cfg)
+    }
+
+    pub fn remove(&mut self, id: &str) -> Result<()> {
+        if self.running.contains_key(id) {
+            self.stop(id, 1_500)?;
+        }
+        if let Ok(cfg) = self.store.instance(id) {
+            if let Ok(r) = SecretRef::parse(&cfg.network.secret_ref) {
+                let _ = self.secrets.delete(&r);
+            }
+        }
+        let _ = self.ports.release(id);
+        self.statuses.remove(id);
+        self.peers.remove(id);
+        self.store.delete_instance(id)?;
+        Ok(())
+    }
+
+    // -- 生命周期 -----------------------------------------------------------
+
+    /// `detach = true`：分离式拉起（CLI `instance start`），内核不随本进程退出被收割。
+    /// `detach = false`：宿主强绑定（桌面壳），宿主被强杀时内核一起走。
+    pub fn start(&mut self, id: &str, detach: bool) -> Result<InstanceStatus> {
+        if self.is_running(id) {
+            return Err(InstanceError::AlreadyRunning(id.to_string()));
+        }
+
+        let cfg = self.store.instance(id)?;
+        let mut status = self.status_or_new(&cfg);
+        status.transition(InstanceState::Starting, now_iso8601());
+
+        match self.start_inner(&cfg, &mut status, detach) {
+            Ok(()) => {
+                status.transition(InstanceState::Running, now_iso8601());
+                self.statuses.insert(id.to_string(), status.clone());
+                Ok(status)
+            }
+            Err(e) => {
+                let code = e.fault_code();
+                status.fail(code, now_iso8601());
+                self.statuses.insert(id.to_string(), status);
+                Err(e)
+            }
+        }
+    }
+
+    fn start_inner(
+        &mut self,
+        cfg: &InstanceConfig,
+        status: &mut InstanceStatus,
+        detach: bool,
+    ) -> Result<()> {
+        let version = KernelVersion::parse(&cfg.kernel_version)?;
+
+        // 1) 内核必须存在且校验通过
+        let mut install = self.kernels.require_verified(&version)?;
+
+        // 2) 首次使用先做能力探测，之后按 manifest 走
+        if install.manifest.capabilities.is_empty() {
+            let _ = self.kernels.probe(&version);
+            install = self.kernels.install(&version)?;
+        }
+
+        // 3) 解密密钥（失败即 E3002，不降级为明文）
+        let secret_ref = SecretRef::parse(&cfg.network.secret_ref)?;
+        let secret = self.secrets.get(&secret_ref)?;
+
+        // 3b) TUN 要用 wintun 建虚拟网卡，Windows 上必须管理员；relay 不需要。
+        //     不提前拦的话内核会在几十毫秒内 `Failed to create adapter` 秒退，
+        //     上层却看到「运行中」——比直接报 E5001 难查得多。
+        if cfg.kind == InstanceKind::Tun && !is_elevated() {
+            return Err(InstanceError::Preflight {
+                code: FaultCode::PermissionRequired,
+                hint: "以管理员身份重新启动 BinTier 后再启动 TUN 实例".into(),
+            });
+        }
+
+        // 4) 取端口（持久化，重启后一致）
+        let ports = self.ports.allocate(&cfg.id)?;
+
+        // 5) 渲染 core.toml（只读生成物）
+        let core_toml = self.store.write_core_toml(cfg, &secret)?;
+
+        // 6) 落日志文件
+        let log_path = self
+            .store
+            .paths()
+            .logs_dir(&cfg.id)
+            .join(format!("core-{}.log", log_stamp(&now_iso8601())));
+
+        let spec = LaunchSpec {
+            instance_id: cfg.id.clone(),
+            kind: cfg.kind,
+            kernel: install,
+            core_toml,
+            log_path,
+            ports,
+            hostname: cfg.hostname(),
+            detach,
+        };
+        let plan = LaunchPlan::build(&spec);
+
+        // 7) 拉起并绑定 Job Object
+        let mut proc = LaunchedProcess::spawn(&plan, ports.rpc)?;
+
+        // 7b) 秒退探测：TUN 适配器失败 / 端口占用等会在 ~100ms 内退出。
+        //     不等这一刻就报 Running，用户只会看到「健康」然后凭空消失。
+        std::thread::sleep(Duration::from_millis(350));
+        if let Some(exit) = proc.try_wait() {
+            let log_tail = std::fs::read_to_string(&spec.log_path)
+                .unwrap_or_default()
+                .lines()
+                .rev()
+                .take(12)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect::<Vec<_>>()
+                .join("\n");
+            let _ = self.ports.release(&cfg.id);
+            let hint = if log_tail.contains("Failed to create adapter")
+                || log_tail.contains("拒绝访问")
+                || log_tail.contains("0x80070005")
+            {
+                if is_elevated() {
+                    "虚拟网卡创建失败：检查 wintun.dll 是否完整，或清理残留虚拟网卡"
+                } else {
+                    "以管理员身份重新启动 BinTier 后再启动 TUN 实例"
+                }
+            } else {
+                "查看实例日志末尾定位崩溃原因"
+            };
+            let code = if log_tail.contains("Failed to create adapter")
+                || log_tail.contains("拒绝访问")
+                || log_tail.contains("0x80070005")
+            {
+                if is_elevated() {
+                    FaultCode::TunNameInUse
+                } else {
+                    FaultCode::PermissionRequired
+                }
+            } else if log_tail.to_lowercase().contains("address already in use")
+                || log_tail.contains("Only one usage of each socket address")
+            {
+                FaultCode::PortConflict
+            } else {
+                FaultCode::LaunchFailed
+            };
+            return Err(InstanceError::Preflight {
+                code,
+                hint: format!("{hint}（exit={exit}）"),
+            });
+        }
+
+        status.pid = Some(proc.pid());
+        status.rpc_port = ports.rpc;
+        status.restart_count = 0;
+
+        // 8) 把实际端口与 pid 写回配置：端口保证下次启动一致，pid 让分离式
+        //    拉起在宿主退出后仍可被 status / stop 识别。
+        let mut persisted = cfg.clone();
+        persisted.runtime.rpc_port = ports.rpc;
+        persisted.runtime.pid = proc.pid();
+        let _ = self.store.save_instance(&persisted);
+
+        self.running.insert(cfg.id.clone(), proc);
+        Ok(())
+    }
+
+    pub fn stop(&mut self, id: &str, grace_ms: u64) -> Result<InstanceStatus> {
+        let cfg = self.store.instance(id)?;
+        let mut status = self.status_or_new(&cfg);
+        status.transition(InstanceState::Stopping, now_iso8601());
+
+        // 本进程托管：走句柄（先宽限再强杀）。
+        if let Some(mut proc) = self.running.remove(id) {
+            let stopped = proc.stop(grace_ms);
+            let _ = self.ports.release(id);
+            self.clear_persisted_pid(id);
+
+            return match stopped {
+                Ok(()) => {
+                    status.transition(InstanceState::Stopped, now_iso8601());
+                    self.statuses.insert(id.to_string(), status.clone());
+                    Ok(status)
+                }
+                Err(e) => {
+                    let err = InstanceError::from(e);
+                    let code = err.fault_code();
+                    status.fail(code, now_iso8601());
+                    self.statuses.insert(id.to_string(), status);
+                    Err(err)
+                }
+            };
+        }
+
+        // 分离式 / 跨进程：按落盘 pid 强杀。
+        if self.effective_running(id).is_some() {
+            let pid = cfg.runtime.pid;
+            let _ = terminate_pid(pid);
+            let deadline = Instant::now() + Duration::from_millis(grace_ms.max(500));
+            while Instant::now() < deadline && is_pid_alive(pid) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let _ = self.ports.release(id);
+            self.clear_persisted_pid(id);
+            if is_pid_alive(pid) {
+                // 没有 StopTimeout 码：强杀失败归到 LaunchFailed（E2001，进程生命周期）。
+                status.fail(FaultCode::LaunchFailed, now_iso8601());
+                self.statuses.insert(id.to_string(), status);
+                return Err(InstanceError::Other(format!(
+                    "kernel pid {pid} still alive after terminate"
+                )));
+            }
+            status.transition(InstanceState::Stopped, now_iso8601());
+            self.statuses.insert(id.to_string(), status.clone());
+            return Ok(status);
+        }
+
+        Err(InstanceError::NotRunning(id.to_string()))
+    }
+
+    /// 轮询子进程。返回 `Some(status)` 表示进程已退出（异常退出会置 E2003）。
+    pub fn tick(&mut self, id: &str) -> Option<InstanceStatus> {
+        if let Some(proc) = self.running.get_mut(id) {
+            let exit: ExitStatus = proc.try_wait()?;
+
+            let _ = self.ports.release(id);
+            self.running.remove(id);
+            self.clear_persisted_pid(id);
+
+            let mut status = self
+                .statuses
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| InstanceStatus::new(id, "", now_iso8601()));
+
+            if exit.success() {
+                status.transition(InstanceState::Stopped, now_iso8601());
+            } else {
+                status.fail(FaultCode::CrashLoop, now_iso8601());
+            }
+            self.statuses.insert(id.to_string(), status.clone());
+            return Some(status);
+        }
+
+        // 分离式 / 跨进程：按落盘 pid 判活。还活着 -> 无事可报；死了 -> 回收。
+        let cfg = self.store.instance(id).ok()?;
+        if cfg.runtime.pid == 0 {
+            return None;
+        }
+        if is_pid_alive(cfg.runtime.pid) {
+            return None;
+        }
+        let _ = self.ports.release(id);
+        self.clear_persisted_pid(id);
+        let mut status = self
+            .statuses
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| InstanceStatus::new(id, &cfg.kernel_version, now_iso8601()));
+        // 分离式拿不到退出码，按正常退出处理；异常迹象看内核日志。
+        status.transition(InstanceState::Stopped, now_iso8601());
+        self.statuses.insert(id.to_string(), status.clone());
+        Some(status)
+    }
+
+    // -- 控制面 -------------------------------------------------------------
+
+    /// 为运行中的实例构造 CLI 客户端（端点来自分配结果，不猜端口）。
+    ///
+    /// 分离式拉起后 `self.running` 在新进程里是空的，必须走 `running_info`
+    /// （内存句柄优先，其次落盘 pid + rpc_port），否则 `peers`/`sample` 会把
+    /// 「内核在跑」误报成 NotRunning。
+    pub fn cli_client(&self, id: &str) -> Result<CliClient> {
+        let info = self
+            .running_info(id)
+            .ok_or_else(|| InstanceError::NotRunning(id.to_string()))?;
+        let cfg = self.store.instance(id)?;
+        let version = KernelVersion::parse(&cfg.kernel_version)?;
+        let install = self.kernels.install(&version)?;
+        Ok(CliClient::new(
+            install.cli_path(),
+            RpcEndpoint::localhost(info.rpc_port),
+        ))
+    }
+
+    /// 采一次拓扑并产出增量 + 流量计数。
+    pub fn sample(&mut self, id: &str) -> Result<TopologySample> {
+        let client = self.cli_client(id)?;
+
+        let peers = client.peers().map_err(|e| {
+            if e.is_not_ready() {
+                if let Some(s) = self.statuses.get_mut(id) {
+                    s.mark_rpc_unreachable();
+                }
+                InstanceError::Preflight {
+                    code: FaultCode::RpcUnreachable,
+                    hint: e.to_string(),
+                }
+            } else {
+                InstanceError::Other(e.to_string())
+            }
+        })?;
+
+        let prev = self.peers.get(id).cloned().unwrap_or_default();
+        // 每 3 秒强制全量 upsert 一次：否则 peer 长期不变时 diff 为空，
+        // 拓扑上的延迟/链路就不再刷新，看起来像「冻住」。
+        const TOPO_FULL_REFRESH: Duration = Duration::from_secs(3);
+        let force_full = self
+            .topo_last_full
+            .get(id)
+            .map(|t| t.elapsed() >= TOPO_FULL_REFRESH)
+            .unwrap_or(true);
+        if force_full {
+            self.topo_last_full.insert(id.to_string(), Instant::now());
+        }
+        let (next, diff) = diff_peers(&prev, &peers, force_full);
+
+        // 远端 peer 的延迟：本机那条恒为 "-"，不参与平均。
+        let mut lat_sum = 0.0f64;
+        let mut lat_n = 0usize;
+        for p in peers.iter().filter(|p| !p.is_self) {
+            if let Some(l) = p.latency_ms.filter(|v| v.is_finite() && *v >= 0.0) {
+                lat_sum += l;
+                lat_n += 1;
+            }
+        }
+
+        // 流量优先取自 `stats` 的单调计数器；取不到才退化为链路估算。
+        let (rx_bytes, tx_bytes, traffic_source) = match client.traffic() {
+            Ok(c) if !c.is_empty() => (c.total_rx(), c.total_tx(), TrafficSource::Stats),
+            _ => {
+                let mut rx = 0u64;
+                let mut tx = 0u64;
+                for p in peers.iter().filter(|p| !p.is_self) {
+                    rx = rx.saturating_add(p.rx_bytes.unwrap_or(0));
+                    tx = tx.saturating_add(p.tx_bytes.unwrap_or(0));
+                }
+                if rx == 0 && tx == 0 {
+                    (0, 0, TrafficSource::None)
+                } else {
+                    (rx, tx, TrafficSource::PeerFallback)
+                }
+            }
+        };
+
+        self.peers.insert(id.to_string(), next);
+
+        if let Some(s) = self.statuses.get_mut(id) {
+            s.mark_rpc_ok();
+        }
+        Ok(TopologySample {
+            diff,
+            rx_bytes,
+            tx_bytes,
+            latency_ms: if lat_n == 0 {
+                None
+            } else {
+                Some(lat_sum / lat_n as f64)
+            },
+            traffic_source,
+        })
+    }
+
+    /// 只关心拓扑增量的旧入口。
+    pub fn sample_topology(&mut self, id: &str) -> Result<TopologyDiff> {
+        self.sample(id).map(|s| s.diff)
+    }
+
+    /// 启动前置检查，返回会让启动失败的问题清单。
+    pub fn preflight(&self, id: &str) -> Result<Vec<FaultCode>> {
+        let cfg = self.store.instance(id)?;
+        let mut issues = Vec::new();
+
+        let version = match KernelVersion::parse(&cfg.kernel_version) {
+            Ok(v) => Some(v),
+            Err(_) => {
+                issues.push(FaultCode::KernelUnsupported);
+                None
+            }
+        };
+        if let Some(v) = version {
+            if !self.kernels.is_installed(&v) {
+                issues.push(FaultCode::KernelMissing);
+            } else if self.kernels.verify(&v).map(|r| !r.is_ok()).unwrap_or(true) {
+                issues.push(FaultCode::KernelChecksumMismatch);
+            }
+        }
+
+        match SecretRef::parse(&cfg.network.secret_ref) {
+            Ok(r) if self.secrets.get(&r).is_err() => issues.push(FaultCode::SecretUnavailable),
+            Err(_) => issues.push(FaultCode::SecretUnavailable),
+            _ => {}
+        }
+
+        if cfg.kind == InstanceKind::Tun && !is_elevated() {
+            issues.push(FaultCode::PermissionRequired);
+        }
+
+        if let Ok(all) = self.store.list_instances() {
+            if detect_subnet_conflicts(&all)
+                .iter()
+                .any(|(a, b)| a == id || b == id)
+            {
+                issues.push(FaultCode::SubnetConflict);
+            }
+        }
+
+        Ok(issues)
+    }
+
+    fn status_or_new(&self, cfg: &InstanceConfig) -> InstanceStatus {
+        self.reconcile(cfg)
+    }
+}
+
+/// 真冲突 = 两个 `kind=tun` 实例用了**完全相同**的虚拟 IP。
+///
+/// 同 /24 不是冲突：EasyTier 组网里节点必须同网段不同主机号（.20/.21），
+/// 早先按 /24 判冲突会把正常 mesh 全部误报成 E2004。
+/// 同机多 TUN 的「路由已存在」只发生在 IP 相同时，与网段无关。
+pub fn detect_subnet_conflicts(instances: &[InstanceConfig]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let tunnelled: Vec<(&str, &str)> = instances
+        .iter()
+        .filter(|c| c.kind == InstanceKind::Tun)
+        .filter_map(|c| c.network.ipv4.as_deref().map(|ip| (c.id.as_str(), ip)))
+        .collect();
+
+    for i in 0..tunnelled.len() {
+        for j in (i + 1)..tunnelled.len() {
+            if tunnelled[i].1 == tunnelled[j].1 {
+                out.push((tunnelled[i].0.to_string(), tunnelled[j].0.to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// 把 ISO 时间转成文件名安全片段（Windows 不允许 `:`）。
+fn log_stamp(now: &str) -> String {
+    now.chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bin_config::PeerEntry;
+
+    fn temp_paths() -> (BinPaths, std::path::PathBuf) {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static SEQ: AtomicU32 = AtomicU32::new(0);
+        let n = SEQ.fetch_add(1, Ordering::Relaxed);
+        let base = std::env::temp_dir().join(format!("bintier-mgr-{}-{}", std::process::id(), n));
+        (BinPaths::with_base(&base), base)
+    }
+
+    fn config(name: &str, ip: Option<&str>) -> InstanceConfig {
+        let mut cfg = InstanceConfig::new(name);
+        cfg.network.name = name.to_string();
+        cfg.network.secret_ref = format!("dpapi:{}", cfg.id);
+        cfg.network.ipv4 = ip.map(str::to_string);
+        cfg.peers.push(PeerEntry {
+            uri: "tcp://public.easytier.cn:11010".into(),
+        });
+        cfg
+    }
+
+    #[test]
+    fn create_and_list_roundtrip() {
+        let (paths, base) = temp_paths();
+        let mut m = InstanceManager::new(paths).unwrap();
+
+        let cfg = config("home-lan", Some("10.126.126.10"));
+        let created = m.create(cfg, "s3cret").unwrap();
+        assert!(created.network.secret_ref.starts_with("dpapi:") || created.network.secret_ref.starts_with("plain:"));
+
+        let all = m.list().unwrap();
+        assert_eq!(all.len(), 1);
+
+        let st = m.status(&created.id).unwrap();
+        assert_eq!(st.state, InstanceState::Created);
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn status_reflects_detached_persisted_pid() {
+        // 分离式拉起后宿主退出，另一个进程来查：内存缓存为空，
+        // 必须靠落盘 pid 认出「内核在跑」，不能报成已创建。
+        let (paths, base) = temp_paths();
+        let mut m = InstanceManager::new(paths).unwrap();
+        let created = m
+            .create(config("detached", Some("10.126.126.20")), "s3cret")
+            .unwrap();
+
+        // 用本进程 pid 冒充内核（必然存活），模拟 start_inner 写回的落盘状态。
+        let mut cfg = m.get(&created.id).unwrap();
+        cfg.runtime.pid = std::process::id();
+        cfg.runtime.rpc_port = 15999;
+        m.store.save_instance(&cfg).unwrap();
+
+        let st = m.status(&created.id).unwrap();
+        assert_eq!(st.state, InstanceState::Running);
+        assert_eq!(st.pid, Some(std::process::id()));
+        assert_eq!(st.rpc_port, 15999);
+        assert_eq!(st.health_label(), "健康");
+
+        // 模拟 stop 清掉 pid 但保留 rpc_port：新进程应看到「已停止」而非「已创建」。
+        let mut stopped = m.get(&created.id).unwrap();
+        stopped.runtime.pid = 0;
+        m.store.save_instance(&stopped).unwrap();
+        m.statuses.clear(); // 等价于另一个 CLI 进程
+        let st = m.status(&created.id).unwrap();
+        assert_eq!(st.state, InstanceState::Stopped);
+        assert_eq!(st.pid, None);
+        assert_eq!(st.rpc_port, 15999, "停止后仍应保留最近一次 rpc 端口");
+
+        // 内存里的陈旧 Running 也不能盖过「进程已死」的事实。
+        m.statuses.insert(
+            created.id.clone(),
+            {
+                let mut s = InstanceStatus::new(&created.id, "2.6.4", "t0");
+                s.state = InstanceState::Running;
+                s.pid = Some(999_999);
+                s
+            },
+        );
+        let st = m.status(&created.id).unwrap();
+        assert_eq!(st.state, InstanceState::Stopped);
+        assert_eq!(st.pid, None);
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn create_rejects_empty_secret() {
+        let (paths, base) = temp_paths();
+        let mut m = InstanceManager::new(paths).unwrap();
+        let cfg = config("x", Some("10.126.126.10"));
+        let err = m.create(cfg, "  ").unwrap_err();
+        assert_eq!(err.fault_code(), FaultCode::SecretUnavailable);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn start_without_kernel_reports_missing() {
+        let (paths, base) = temp_paths();
+        let mut m = InstanceManager::new(paths).unwrap();
+        let cfg = m
+            .create(config("no-kernel", Some("10.126.126.11")), "s3cret")
+            .unwrap();
+
+        let err = m.start(&cfg.id, true).unwrap_err();
+        assert_eq!(err.fault_code(), FaultCode::KernelMissing);
+
+        let st = m.status(&cfg.id).unwrap();
+        assert_eq!(st.state, InstanceState::Faulted);
+        assert_eq!(st.fault, Some(FaultCode::KernelMissing));
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn stop_without_running_is_rejected() {
+        let (paths, base) = temp_paths();
+        let mut m = InstanceManager::new(paths).unwrap();
+        let cfg = m
+            .create(config("idle", Some("10.126.126.12")), "s3cret")
+            .unwrap();
+        assert!(matches!(
+            m.stop(&cfg.id, 100),
+            Err(InstanceError::NotRunning(_))
+        ));
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn preflight_reports_missing_kernel_and_secret() {
+        let (paths, base) = temp_paths();
+        let mut m = InstanceManager::new(paths).unwrap();
+        let cfg = m
+            .create(config("pf", Some("10.126.126.13")), "s3cret")
+            .unwrap();
+
+        let issues = m.preflight(&cfg.id).unwrap();
+        assert!(issues.contains(&FaultCode::KernelMissing));
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn same_subnet_different_hosts_do_not_conflict() {
+        // mesh 正常形态：同 /24 不同主机号。
+        let a = config("a", Some("10.126.126.10"));
+        let b = config("b", Some("10.126.126.20"));
+        let c = config("c", Some("10.99.0.2"));
+        assert!(detect_subnet_conflicts(&[a, b, c]).is_empty());
+    }
+
+    #[test]
+    fn identical_virtual_ip_is_a_conflict() {
+        let a = config("a", Some("10.126.126.10"));
+        let b = config("b", Some("10.126.126.10"));
+        let c = config("c", Some("10.126.126.11"));
+
+        let conflicts = detect_subnet_conflicts(&[a.clone(), b.clone(), c]);
+        assert_eq!(conflicts.len(), 1);
+        assert!(conflicts[0].0 == a.id || conflicts[0].1 == a.id);
+        assert!(conflicts[0].0 == b.id || conflicts[0].1 == b.id);
+    }
+
+    #[test]
+    fn relay_instances_do_not_conflict() {
+        let mut a = config("a", None);
+        a.kind = InstanceKind::Relay;
+        let mut b = config("b", None);
+        b.kind = InstanceKind::Relay;
+        assert!(detect_subnet_conflicts(&[a, b]).is_empty());
+    }
+
+    #[test]
+    fn log_stamp_is_filename_safe() {
+        let s = log_stamp("2026-12-08T11:40:00Z");
+        assert!(!s.contains(':'));
+        assert_eq!(s, "20261208T114000Z");
+    }
+}

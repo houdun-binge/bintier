@@ -1,0 +1,12 @@
+//! 平台适配：提权检测、进程生命周期绑定（Job Object）。
+//!
+//! Windows 上创建 TUN 需要管理员权限，且必须保证 BinTier 退出时
+//! `easytier-core` 子进程不残留 —— 这两件事都在这里。
+
+pub mod error;
+pub mod job;
+pub mod privilege;
+
+pub use error::{PlatformError, Result};
+pub use job::{is_pid_alive, terminate_pid, ProcessJob};
+pub use privilege::{is_elevated, relaunch_elevated, require_elevated};

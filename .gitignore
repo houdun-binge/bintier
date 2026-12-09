@@ -1,0 +1,9 @@
+target/
+crates/*/target/
+ui/node_modules/
+ui/dist/
+dist/
+*.zip
+.workbuddy/tmp/
+*.pdb
+*.tsbuildinfo

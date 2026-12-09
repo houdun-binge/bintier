@@ -1,0 +1,25 @@
+//! BinTier 配置层：`.bin.toml` 数据模型、`core.toml` 渲染、密钥引用、路径布局。
+//!
+//! 设计约定（见方案 v2.0 §4.3 / §6）：
+//! - 唯一真相源是 `instance.bin.toml`；
+//! - `core.toml` 是渲染产物，每次启动重写，用户不应手改；
+//! - `rpc_portal` 不写进 `core.toml`，只走命令行 `-r`（2.6.x 忽略该字段）。
+
+pub mod error;
+pub mod paths;
+pub mod render;
+pub mod schema;
+pub mod secrets;
+pub mod store;
+pub mod time;
+
+pub use error::{ConfigError, Result};
+pub use paths::BinPaths;
+pub use render::{build_core_toml, CoreDoc};
+pub use schema::{
+    AdvancedFlags, GlobalConfig, InstanceConfig, InstanceKind, KernelChannel, ListenersSection,
+    NetworkSection, PeerEntry, ProxyNetwork, RuntimeSection, DEFAULT_KERNEL_VERSION,
+    RECOMMENDED_KERNEL_VERSION, SCHEMA_VERSION,
+};
+pub use secrets::{SecretRef, SecretStore};
+pub use store::ConfigStore;

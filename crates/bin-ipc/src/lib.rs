@@ -1,0 +1,29 @@
+//! IPC 层：DTO、错误信封、事件、以及命令的实现体。
+//!
+//! 这一层**不依赖 Tauri**，因此可以：
+//! - 被 `bintier-cli` 与桌面端共用（一套语义，不会两边跑偏）；
+//! - 用普通 `cargo test` 覆盖，不需要起 webview。
+//!
+//! 桌面端只负责把这里的 `Backend` 方法包成 `#[tauri::command]`。
+
+pub mod backend;
+pub mod collector;
+pub mod dispatch;
+pub mod dto;
+pub mod error;
+pub mod events;
+pub mod tail;
+
+pub use backend::{default_listeners, human_rate, Backend};
+pub use collector::{
+    Collector, CollectorStats, EventSink, FnSink, Merger, StatsSnapshot, DEFAULT_MERGE_WINDOW,
+    DEFAULT_TICK,
+};
+pub use dispatch::{dispatch, dispatch_str, COMMANDS};
+pub use dto::{
+    CreateInstanceInput, ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample,
+    MetricsView, NodeView, PreflightIssue, PreflightReport, RoutesView, RunningView, SystemView,
+    TopologyView, UpdateInstanceInput, VerifyView,
+};
+pub use error::{code, IpcError};
+pub use events::{AppEvent, EVENT_CHANNEL};

@@ -1,0 +1,552 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { api, errorCode, errorText, getBridge } from './api';
+import { InstanceList } from './components/InstanceList';
+import { InstanceDialog } from './components/InstanceDialog';
+import { KernelDialog } from './components/KernelDialog';
+import { DetailPanel } from './components/DetailPanel';
+import { Topology } from './components/Topology';
+import { TrafficChart } from './components/TrafficChart';
+import { PeerList } from './components/PeerList';
+import { encodeShare } from './share';
+import { applyDiff } from './topology';
+import type {
+  AppEvent,
+  InstanceView,
+  LogTail,
+  MetricsTick,
+  NodeInfo,
+  RouteInfo,
+  SystemView,
+  TrafficSource,
+} from './types';
+
+const CAPACITY = 300;
+
+interface Banner {
+  kind: 'error' | 'info';
+  text: string;
+  /** 可选的补救动作（如 E5001 的「以管理员重启」）。 */
+  action?: { label: string; run: () => void };
+}
+
+export default function App() {
+  const [system, setSystem] = useState<SystemView | null>(null);
+  const [instances, setInstances] = useState<InstanceView[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [banner, setBanner] = useState<Banner | null>(null);
+
+  const [ticks, setTicks] = useState<MetricsTick[]>([]);
+  const [rate, setRate] = useState({ tx_bps: 0, rx_bps: 0 });
+  const [trafficSource, setTrafficSource] = useState<TrafficSource>('none');
+  const [latency, setLatency] = useState<number | undefined>(undefined);
+
+  const [node, setNode] = useState<NodeInfo | null>(null);
+  const [routes, setRoutes] = useState<RouteInfo[]>([]);
+  const [peers, setPeers] = useState<import('./types').PeerSnapshot[]>([]);
+  const [counts, setCounts] = useState({ online: 0, p2p: 0, relay: 0, unknown: 0 });
+  const [topoUpdatedAt, setTopoUpdatedAt] = useState<number | null>(null);
+  const [log, setLog] = useState<LogTail | null>(null);
+  const [logBusy, setLogBusy] = useState(false);
+  const [demo, setDemo] = useState(false);
+
+  // 对话框：`null` = 关闭；`'new'` = 新建；实例对象 = 编辑。
+  const [editTarget, setEditTarget] = useState<InstanceView | 'new' | null>(null);
+  const [kernelOpen, setKernelOpen] = useState(false);
+
+  // 事件回调里需要「当前选中的实例」，但不能把 selectedId 塞进 effect 依赖，
+  // 否则每次切换实例都会重新订阅一次监听。
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selectedId;
+
+  const selected = instances.find((i) => i.id === selectedId) ?? null;
+
+  const restartElevated = useCallback(async () => {
+    try {
+      await api.restartElevated();
+      // 成功后后端会自行退出并拉起提升实例，这里只是不再挡着用户。
+      setBanner({ kind: 'info', text: '正在请求管理员权限…' });
+    } catch (e) {
+      setBanner({ kind: 'error', text: `提权失败：${errorText(e)}` });
+    }
+  }, []);
+
+  const showError = useCallback(
+    (e: unknown) => {
+      const code = errorCode(e);
+      if (code === 'E5001') {
+        setBanner({
+          kind: 'error',
+          text: errorText(e),
+          action: { label: '以管理员重启', run: () => void restartElevated() },
+        });
+        return;
+      }
+      setBanner({ kind: 'error', text: errorText(e) });
+    },
+    [restartElevated],
+  );
+
+  // -- 初次加载 -------------------------------------------------------------
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const bridge = await getBridge();
+        if (!alive) return;
+        setDemo(bridge.demo);
+
+        const [sys, list] = await Promise.all([api.systemInfo(), api.listInstances()]);
+        if (!alive) return;
+        setSystem(sys);
+        setInstances(list);
+        if (list.length > 0) setSelectedId((cur) => cur ?? list[0].id);
+      } catch (e) {
+        showError(e);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [showError]);
+
+  // -- 事件订阅（单通道，靠 kind 分发）-------------------------------------
+  useEffect(() => {
+    let un: (() => void) | undefined;
+    let alive = true;
+
+    (async () => {
+      const bridge = await getBridge();
+      if (!alive) return;
+      un = await bridge.listen((ev: AppEvent) => {
+        switch (ev.kind) {
+          case 'instance': {
+            setInstances((prev) => {
+              const i = prev.findIndex((x) => x.id === ev.view.id);
+              if (i < 0) return [...prev, ev.view];
+              const next = prev.slice();
+              next[i] = ev.view;
+              return next;
+            });
+            break;
+          }
+          case 'metrics': {
+            if (ev.sample.id !== selectedRef.current) break;
+            setTicks((prev) => {
+              const next = prev.concat(ev.sample.tick);
+              return next.length > CAPACITY ? next.slice(next.length - CAPACITY) : next;
+            });
+            setRate(ev.sample.rate);
+            setLatency(ev.sample.avg_latency_ms);
+            setTrafficSource(ev.sample.traffic_source);
+            setTopoUpdatedAt(Date.now());
+            break;
+          }
+          case 'topology': {
+            if (ev.id !== selectedRef.current) break;
+            setPeers((prev) => applyDiff(prev, ev.diff));
+            setCounts({
+              online: ev.diff.online,
+              p2p: ev.diff.p2p,
+              relay: ev.diff.relay,
+              unknown: ev.diff.unknown,
+            });
+            setTopoUpdatedAt(Date.now());
+            break;
+          }
+          case 'fault': {
+            if (ev.id !== selectedRef.current) break;
+            setBanner({ kind: 'error', text: `${ev.error.code} ${ev.error.message}` });
+            break;
+          }
+        }
+      });
+    })();
+
+    return () => {
+      alive = false;
+      un?.();
+    };
+  }, []);
+
+  // -- 非运行态：立刻清掉连接期遥测，避免停止后还显示旧吞吐/旧拓扑 ----------
+  // 后端 stop 已 remove metrics ring，这里同步 UI；否则截图里会出现
+  // 「已停止」却仍有 RTT / 1 在线 / 历史流量曲线的假象。
+  useEffect(() => {
+    const state = selected?.status.state;
+    if (!selectedId || state === 'running') return;
+    setPeers([]);
+    setCounts({ online: 0, p2p: 0, relay: 0, unknown: 0 });
+    setRate({ tx_bps: 0, rx_bps: 0 });
+    setLatency(undefined);
+    setTrafficSource('none');
+    setNode(null);
+    setRoutes([]);
+    setTicks([]);
+    setTopoUpdatedAt(null);
+  }, [selected?.status.state, selectedId]);
+
+  // -- 切换实例：拉一次全量（曲线历史 / 拓扑 / 本机 / 路由 / 日志）----------
+  // 运行态用布尔值进依赖：只在「启动/停止」翻转时重拉，不在每次 status 刷新时打爆后端。
+  const isRunning = selected?.status.state === 'running';
+
+  // -- 运行中：1.5s 全量拉流量 + 拓扑 + 本机节点 -----------------------------
+  // 事件通道负责 1Hz 平滑；这里保证 DHCP 拿到 IP、新 peer 入网、曲线都在动。
+  // 只靠事件会「冻住」（自节点 IP / 空指标环）。
+  useEffect(() => {
+    if (!selectedId || !isRunning) return;
+    let alive = true;
+    const pull = async () => {
+      try {
+        const [mv, topo, nd] = await Promise.all([
+          api.metrics(selectedId),
+          api.topology(selectedId),
+          api.node(selectedId),
+        ]);
+        if (!alive) return;
+        setTicks(mv.samples.slice(-CAPACITY));
+        setRate(mv.rate);
+        setLatency(mv.avg_latency_ms);
+        if (mv.traffic_source) setTrafficSource(mv.traffic_source);
+        setPeers(topo.peers);
+        setCounts({
+          online: topo.diff.online,
+          p2p: topo.diff.p2p,
+          relay: topo.diff.relay,
+          unknown: topo.diff.unknown,
+        });
+        setNode(nd);
+        setTopoUpdatedAt(Date.now());
+      } catch {
+        // 采样失败由事件或下一轮兜底
+      }
+    };
+    void pull();
+    const t = setInterval(() => void pull(), 1500);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [selectedId, isRunning]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    let alive = true;
+    setTicks([]);
+    setPeers([]);
+    setNode(null);
+    setRoutes([]);
+    setLog(null);
+    setTrafficSource('none');
+
+    (async () => {
+      const running = isRunning;
+      try {
+        const mv = await api.metrics(selectedId);
+        if (!alive) return;
+        setTicks(mv.samples.slice(-CAPACITY));
+        setRate(mv.rate);
+        setLatency(mv.avg_latency_ms);
+      } catch {
+        // 未运行时读不到曲线是正常状态，不弹错。
+      }
+
+      if (!running) return;
+
+      try {
+        const [topo, nd, rt] = await Promise.all([
+          api.topology(selectedId),
+          api.node(selectedId),
+          api.routes(selectedId),
+        ]);
+        if (!alive) return;
+        setPeers(topo.peers);
+        setCounts({
+          online: topo.diff.online,
+          p2p: topo.diff.p2p,
+          relay: topo.diff.relay,
+          unknown: topo.diff.unknown,
+        });
+        setNode(nd);
+        setRoutes(rt);
+      } catch (e) {
+        if (alive) showError(e);
+      }
+
+      // 日志单独 try：读不到日志不该影响拓扑与本机信息已经拿到的部分。
+      try {
+        const l = await api.log(selectedId, 200);
+        if (alive) setLog(l);
+      } catch {
+        /* 日志文件还没落盘是正常现象 */
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [selectedId, isRunning, showError]);
+
+  const refreshLog = useCallback(async () => {
+    if (!selectedId) return;
+    setLogBusy(true);
+    try {
+      setLog(await api.log(selectedId, 200));
+    } catch (e) {
+      showError(e);
+    } finally {
+      setLogBusy(false);
+    }
+  }, [selectedId, showError]);
+
+  const withBusy = useCallback(
+    async (id: string, fn: () => Promise<InstanceView>) => {
+      setBusyId(id);
+      setBanner(null);
+      try {
+        const view = await fn();
+        setInstances((prev) => {
+          const i = prev.findIndex((x) => x.id === view.id);
+          if (i < 0) return prev;
+          const next = prev.slice();
+          next[i] = view;
+          return next;
+        });
+      } catch (e) {
+        // 前置拒绝（缺内核 / 缺密钥 / 虚拟 IP 重复）走这里：状态机不变，
+        // 用户补好条件后可以直接再点一次。
+        showError(e);
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [showError],
+  );
+
+  const onStart = useCallback(
+    (id: string) => withBusy(id, () => api.start(id)),
+    [withBusy],
+  );
+  const onStop = useCallback((id: string) => withBusy(id, () => api.stop(id)), [withBusy]);
+  const onRestart = useCallback(
+    (id: string) => withBusy(id, () => api.restart(id)),
+    [withBusy],
+  );
+
+  const onRemove = useCallback(
+    (id: string) => {
+      const view = instances.find((i) => i.id === id);
+      const label = view?.name ?? id;
+      if (!window.confirm(`删除实例「${label}」？配置与日志会一并移除，运行中的内核会被停止。`)) {
+        return;
+      }
+      void (async () => {
+        try {
+          await api.remove(id);
+          setInstances((prev) => prev.filter((x) => x.id !== id));
+          setSelectedId((cur) => (cur === id ? null : cur));
+          setBanner({ kind: 'info', text: `已删除 ${label}` });
+        } catch (e) {
+          showError(e);
+        }
+      })();
+    },
+    [instances, showError],
+  );
+
+  const onSaved = useCallback((view: InstanceView) => {
+    setEditTarget(null);
+    setInstances((prev) => {
+      const i = prev.findIndex((x) => x.id === view.id);
+      if (i < 0) return [...prev, view];
+      const next = prev.slice();
+      next[i] = view;
+      return next;
+    });
+    setSelectedId(view.id);
+    setBanner({ kind: 'info', text: `已保存 ${view.name}` });
+  }, []);
+
+  const onShare = useCallback(
+    (id: string) => {
+      const view = instances.find((i) => i.id === id);
+      if (!view) return;
+      const link = encodeShare(view);
+      void (async () => {
+        try {
+          await navigator.clipboard.writeText(link);
+          setBanner({ kind: 'info', text: `已复制 ${view.name} 的分享链接（bin://）` });
+        } catch {
+          setBanner({ kind: 'info', text: link.slice(0, 80) + '…' });
+        }
+      })();
+    },
+    [instances],
+  );
+
+  const runningCount = instances.filter((i) => i.status.state === 'running').length;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="logo" aria-hidden />
+          <div>
+            <div className="brand-name">BinTier</div>
+            <div className="brand-sub">
+              内核 {system?.default_kernel_version ?? '—'}
+              {system?.recommended_kernel_version && (
+                <span className="dim"> · 推荐 {system.recommended_kernel_version}</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="topbar-right">
+          {demo && <span className="badge badge-demo">DEMO 数据</span>}
+          {system && !system.elevated && (
+            <button
+              className="badge badge-warn"
+              title="创建 TUN 网卡需要管理员权限，点击以管理员重启"
+              onClick={() => void restartElevated()}
+            >
+              未提权 · 点此重启
+            </button>
+          )}
+          <span className="badge badge-muted">
+            {runningCount}/{instances.length} 运行
+          </span>
+          <span className="badge badge-muted mono">{system?.secret_strength ?? '—'}</span>
+          <button className="ghost" onClick={() => setKernelOpen(true)}>
+            内核
+          </button>
+          <button onClick={() => setEditTarget('new')}>新建实例</button>
+        </div>
+      </header>
+
+      {banner && (
+        <div className={`banner banner-${banner.kind}`}>
+          <span>{banner.text}</span>
+          {banner.action && (
+            <button
+              className="small"
+              onClick={() => {
+                banner.action?.run();
+                setBanner(null);
+              }}
+            >
+              {banner.action.label}
+            </button>
+          )}
+          <button className="ghost small" onClick={() => setBanner(null)}>
+            关闭
+          </button>
+        </div>
+      )}
+
+      <div className="layout">
+        <InstanceList
+          instances={instances}
+          selectedId={selectedId}
+          busyId={busyId}
+          onSelect={setSelectedId}
+          onStart={onStart}
+          onStop={onStop}
+          onRestart={onRestart}
+          onEdit={(id) => {
+            const v = instances.find((i) => i.id === id);
+            if (v) setEditTarget(v);
+          }}
+          onRemove={onRemove}
+          onCreate={() => setEditTarget('new')}
+          onShare={onShare}
+        />
+
+        <main className="main-col">
+          {selected ? (
+            <>
+              <section className="panel status-panel">
+                <div className="status-left">
+                  <h1>{selected.name}</h1>
+                  <div className="status-meta">
+                    <span className={`state state-${selected.status.state}`}>
+                      {selected.state_label}
+                    </span>
+                    <span className={`state health-${selected.health}`}>
+                      {selected.health_label}
+                    </span>
+                    <span className="mono dim">{selected.network_name}</span>
+                    <span className="mono dim">{selected.ipv4 ?? '仅中转'}</span>
+                    <span className="mono dim">
+                      监听 {selected.listeners.tcp}/tcp · {selected.listeners.udp}/udp
+                    </span>
+                  </div>
+                </div>
+                <div className="status-right mono dim">
+                  {selected.running?.log_path ?? selected.dir}
+                </div>
+              </section>
+
+              <TrafficChart
+                samples={ticks}
+                rate={rate}
+                latencyMs={latency}
+                source={trafficSource}
+                capacity={CAPACITY}
+              />
+
+              <PeerList
+                peers={peers}
+                selfName={selected.hostname}
+                selfIp={node?.ipv4_cidr ?? node?.ipv4 ?? selected.ipv4 ?? undefined}
+              />
+
+              <Topology
+                node={node}
+                peers={peers}
+                online={counts.online}
+                p2p={counts.p2p}
+                relay={counts.relay}
+                unknown={counts.unknown}
+                hostname={selected.hostname}
+                configuredServers={selected.peers.map((p) => p.uri)}
+                instanceRunning={selected.status.state === 'running'}
+                updatedAtMs={topoUpdatedAt}
+              />
+            </>
+          ) : (
+            <section className="panel empty">
+              <p>左侧选择一个实例</p>
+            </section>
+          )}
+        </main>
+
+        <DetailPanel
+          view={selected}
+          node={node}
+          routes={routes}
+          log={log}
+          onRefreshLog={refreshLog}
+          logBusy={logBusy}
+        />
+      </div>
+
+      {editTarget && (
+        <InstanceDialog
+          instance={editTarget === 'new' ? null : editTarget}
+          onClose={() => setEditTarget(null)}
+          onSaved={onSaved}
+        />
+      )}
+      {kernelOpen && (
+        <KernelDialog
+          onClose={() => setKernelOpen(false)}
+          onImported={() => {
+            setBanner({ kind: 'info', text: '内核已导入' });
+          }}
+        />
+      )}
+    </div>
+  );
+}

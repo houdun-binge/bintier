@@ -1,0 +1,291 @@
+//! 配置读写与磁盘布局落地。
+
+use std::path::{Path, PathBuf};
+
+use crate::error::{ConfigError, Result};
+use crate::paths::{BinPaths, INSTANCE_FILE};
+use crate::render::build_core_toml;
+use crate::schema::{GlobalConfig, InstanceConfig};
+use crate::time::now_iso8601;
+
+/// 配置仓储。所有落盘都走这里，便于统一加锁、审计、原子写。
+pub struct ConfigStore {
+    paths: BinPaths,
+}
+
+impl ConfigStore {
+    pub fn new(paths: BinPaths) -> Self {
+        Self { paths }
+    }
+
+    pub fn paths(&self) -> &BinPaths {
+        &self.paths
+    }
+
+    // -- global -------------------------------------------------------------
+
+    /// 读取全局配置；文件不存在时写入默认值再返回。
+    pub fn global(&self) -> Result<GlobalConfig> {
+        self.paths.ensure_layout()?;
+        let path = self.paths.global_file();
+        if !path.exists() {
+            let cfg = GlobalConfig::default();
+            self.save_global(&cfg)?;
+            return Ok(cfg);
+        }
+        let cfg: GlobalConfig = toml::from_str(&read_to_string(&path)?)
+            .map_err(|source| ConfigError::Parse { path, source })?;
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    pub fn save_global(&self, cfg: &GlobalConfig) -> Result<()> {
+        cfg.validate()?;
+        let body = toml::to_string_pretty(cfg)?;
+        atomic_write(&self.paths.global_file(), &body)
+    }
+
+    // -- instance -----------------------------------------------------------
+
+    pub fn instance(&self, id: &str) -> Result<InstanceConfig> {
+        BinPaths::safe_id(id)?;
+        let path = self.paths.instance_config(id);
+        if !path.exists() {
+            return Err(ConfigError::InstanceNotFound(id.to_string()));
+        }
+        let cfg: InstanceConfig = toml::from_str(&read_to_string(&path)?)
+            .map_err(|source| ConfigError::Parse { path, source })?;
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    pub fn save_instance(&self, cfg: &InstanceConfig) -> Result<()> {
+        cfg.validate()?;
+        BinPaths::safe_id(&cfg.id)?;
+        let dir = self.paths.instance_dir(&cfg.id);
+        std::fs::create_dir_all(&dir).map_err(|e| ConfigError::io(&dir, e))?;
+        let body = toml::to_string_pretty(cfg)?;
+        atomic_write(&self.paths.instance_config(&cfg.id), &body)
+    }
+
+    /// 新建实例。目录已存在则报错，避免覆盖。
+    pub fn create_instance(&self, cfg: &InstanceConfig) -> Result<PathBuf> {
+        cfg.validate()?;
+        BinPaths::safe_id(&cfg.id)?;
+        let dir = self.paths.instance_dir(&cfg.id);
+        if dir.exists() {
+            return Err(ConfigError::Other(format!(
+                "instance directory already exists: {}",
+                dir.display()
+            )));
+        }
+        std::fs::create_dir_all(self.paths.logs_dir(&cfg.id))
+            .map_err(|e| ConfigError::io(&dir, e))?;
+        self.save_instance(cfg)?;
+        Ok(dir)
+    }
+
+    pub fn list_instances(&self) -> Result<Vec<InstanceConfig>> {
+        let root = self.paths.instances_dir();
+        let mut out = Vec::new();
+        let entries = match std::fs::read_dir(&root) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(out),
+            Err(e) => return Err(ConfigError::io(&root, e)),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| ConfigError::io(&root, e))?;
+            let dir = entry.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            if !dir.join(INSTANCE_FILE).exists() {
+                continue;
+            }
+            let id = match dir.file_name().and_then(|s| s.to_str()) {
+                Some(s) => s.to_string(),
+                None => continue,
+            };
+            // 单个实例坏掉不应让整个列表失败。
+            match self.instance(&id) {
+                Ok(cfg) => out.push(cfg),
+                Err(_) => continue,
+            }
+        }
+        out.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+        Ok(out)
+    }
+
+    /// 删除实例目录。只在目录确实是 BinTier 实例目录时才动手。
+    pub fn delete_instance(&self, id: &str) -> Result<()> {
+        BinPaths::safe_id(id)?;
+        let dir = self.paths.instance_dir(id);
+        if !dir.join(INSTANCE_FILE).exists() {
+            return Err(ConfigError::InstanceNotFound(id.to_string()));
+        }
+        // 防误删：必须是 instances/ 的直接子目录。
+        let parent = dir.parent().map(Path::to_path_buf);
+        if parent.as_deref() != Some(self.paths.instances_dir().as_path()) {
+            return Err(ConfigError::Other(format!(
+                "refusing to delete {}: not a direct child of instances/",
+                dir.display()
+            )));
+        }
+        std::fs::remove_dir_all(&dir).map_err(|e| ConfigError::io(&dir, e))
+    }
+
+    // -- core.toml（生成物） -------------------------------------------------
+
+    /// 渲染并写入 `core.toml`，写后置只读。
+    pub fn write_core_toml(&self, cfg: &InstanceConfig, network_secret: &str) -> Result<PathBuf> {
+        let path = self.paths.core_toml(&cfg.id);
+        let body = build_core_toml(cfg, network_secret, &now_iso8601())?;
+        atomic_write(&path, &body)?;
+        set_readonly(&path)?;
+        Ok(path)
+    }
+}
+
+fn read_to_string(path: &Path) -> Result<String> {
+    std::fs::read_to_string(path).map_err(|e| ConfigError::io(path, e))
+}
+
+/// 原子写：先写 `.tmp` 再改名。Windows 上目标存在时先移除。
+pub fn atomic_write(path: &Path, body: &str) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| ConfigError::io(parent, e))?;
+    }
+    // 上一次可能被置了只读。
+    clear_readonly(path);
+
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, body).map_err(|e| ConfigError::io(&tmp, e))?;
+
+    #[cfg(windows)]
+    if path.exists() {
+        std::fs::remove_file(path).map_err(|e| ConfigError::io(path, e))?;
+    }
+
+    std::fs::rename(&tmp, path).map_err(|e| ConfigError::io(path, e))
+}
+
+fn set_readonly(path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(path)
+            .map_err(|e| ConfigError::io(path, e))?
+            .permissions();
+        perms.set_mode(0o400);
+        std::fs::set_permissions(path, perms).map_err(|e| ConfigError::io(path, e))?;
+    }
+    #[cfg(not(unix))]
+    {
+        let mut perms = std::fs::metadata(path)
+            .map_err(|e| ConfigError::io(path, e))?
+            .permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(path, perms).map_err(|e| ConfigError::io(path, e))?;
+    }
+    Ok(())
+}
+
+fn clear_readonly(path: &Path) {
+    if !path.exists() {
+        return;
+    }
+    if let Ok(meta) = std::fs::metadata(path) {
+        let mut perms = meta.permissions();
+        if perms.readonly() {
+            #[allow(clippy::permissions_set_readonly_false)]
+            perms.set_readonly(false);
+            let _ = std::fs::set_permissions(path, perms);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schema::PeerEntry;
+
+    fn store() -> (ConfigStore, PathBuf) {
+        let base = std::env::temp_dir().join(format!("bintier-cfg-{}", uuid::Uuid::new_v4()));
+        (ConfigStore::new(BinPaths::with_base(&base)), base)
+    }
+
+    fn sample(name: &str) -> InstanceConfig {
+        let mut cfg = InstanceConfig::new(name);
+        cfg.network.name = name.to_string();
+        let id = cfg.id.clone();
+        cfg.network.secret_ref = format!("dpapi:{id}");
+        cfg.network.ipv4 = Some("10.126.126.10".into());
+        cfg.peers.push(PeerEntry {
+            uri: "tcp://public.easytier.cn:11010".into(),
+        });
+        cfg
+    }
+
+    #[test]
+    fn global_is_created_with_stable_default() {
+        let (s, base) = store();
+        let g = s.global().unwrap();
+        assert_eq!(g.default_kernel_version, "2.6.4");
+        assert!(s.paths().global_file().exists());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn instance_roundtrip_and_list() {
+        let (s, base) = store();
+        let cfg = sample("home-lan");
+        s.create_instance(&cfg).unwrap();
+
+        let loaded = s.instance(&cfg.id).unwrap();
+        assert_eq!(loaded.name, "home-lan");
+        assert_eq!(loaded.kernel_version, "2.6.4");
+
+        let all = s.list_instances().unwrap();
+        assert_eq!(all.len(), 1);
+
+        // 目录以 id 命名，改名不搬目录
+        assert!(s.paths().instance_dir(&cfg.id).is_dir());
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn create_twice_fails() {
+        let (s, base) = store();
+        let cfg = sample("dup");
+        s.create_instance(&cfg).unwrap();
+        assert!(s.create_instance(&cfg).is_err());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn core_toml_is_written_readonly_and_idempotent() {
+        let (s, base) = store();
+        let cfg = sample("home-lan");
+        s.create_instance(&cfg).unwrap();
+
+        let p1 = s.write_core_toml(&cfg, "s3cret").unwrap();
+        let text = std::fs::read_to_string(&p1).unwrap();
+        assert!(text.contains("network_secret = \"s3cret\""));
+        assert!(std::fs::metadata(&p1).unwrap().permissions().readonly());
+
+        // 第二次覆盖必须成功（内部先清只读）
+        let p2 = s.write_core_toml(&cfg, "s3cret2").unwrap();
+        assert_eq!(p1, p2);
+        assert!(std::fs::read_to_string(&p2).unwrap().contains("s3cret2"));
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn delete_refuses_foreign_dir() {
+        let (s, base) = store();
+        assert!(s.delete_instance("nope").is_err());
+        let _ = std::fs::remove_dir_all(base);
+    }
+}
