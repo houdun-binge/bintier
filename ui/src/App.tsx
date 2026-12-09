@@ -431,12 +431,7 @@ export default function App() {
           <img className="logo" src={appIcon} alt="" aria-hidden draggable={false} />
           <div>
             <div className="brand-name">BinTier</div>
-            <div className="brand-sub">
-              内核 {system?.default_kernel_version ?? '—'}
-              {system?.recommended_kernel_version && (
-                <span className="dim"> · 推荐 {system.recommended_kernel_version}</span>
-              )}
-            </div>
+            <div className="brand-sub">内核 {system?.default_kernel_version ?? '—'}</div>
           </div>
         </div>
 
