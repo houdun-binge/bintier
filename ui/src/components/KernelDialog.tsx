@@ -87,7 +87,7 @@ export function KernelDialog({ onClose, onImported }: Props) {
           <section>
             <h3 className="modal-sub">已安装</h3>
             {kernels.length === 0 ? (
-              <p className="dim">还没有内核。先从本地导入 core.exe / cli.exe。</p>
+              <p className="dim">还没有内核。解压包里 kernel 目录随包提供，也可从本地导入 core.exe / cli.exe。</p>
             ) : (
               <ul className="kernel-list">
                 {kernels.map((k) => (

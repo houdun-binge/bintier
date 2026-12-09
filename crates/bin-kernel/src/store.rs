@@ -197,6 +197,30 @@ impl KernelStore {
         core_src: &Path,
         cli_src: &Path,
     ) -> Result<KernelInstall> {
+        self.import_inner(version, Origin::Local, channel, core_src, cli_src)
+    }
+
+    /// 导入随包内核（便携包 `kernel/` 目录）。`origin` 标为 `bundled`，按 Stable 处理。
+    ///
+    /// 与本地导入同一套拷贝/校验逻辑，区别只在来源标签与限制项：
+    /// 随包内核是发版产物的一部分，不带 `local-import` 限制。
+    pub fn import_bundled(
+        &self,
+        version: &KernelVersion,
+        core_src: &Path,
+        cli_src: &Path,
+    ) -> Result<KernelInstall> {
+        self.import_inner(version, Origin::Bundled, KernelChannel::Stable, core_src, cli_src)
+    }
+
+    fn import_inner(
+        &self,
+        version: &KernelVersion,
+        origin: Origin,
+        channel: KernelChannel,
+        core_src: &Path,
+        cli_src: &Path,
+    ) -> Result<KernelInstall> {
         if !core_src.is_file() {
             return Err(KernelError::BinaryMissing(core_src.display().to_string()));
         }
@@ -229,17 +253,20 @@ impl KernelStore {
 
         let mut manifest = KernelManifest::new(
             version.clone(),
-            Origin::Local,
+            origin,
             digests,
             now_iso8601(),
         );
         manifest.channel = channel;
         manifest.source = Some(format!(
-            "local:{}",
+            "{}:{}",
+            origin.as_str(),
             core_src.display()
         ));
         manifest.companions = companions;
-        manifest.limits.push("local-import".to_string());
+        if origin == Origin::Local {
+            manifest.limits.push("local-import".to_string());
+        }
         manifest.limits.push("no-checksum-vs-upstream".to_string());
         manifest.save(&dir)?;
 
@@ -317,6 +344,59 @@ pub fn cli_file_name() -> &'static str {
     } else {
         "cli"
     }
+}
+
+/// 便携包里的内核目录：`<exe_dir>/kernel/`，含 `core.exe` / `cli.exe`（伴生 DLL 同目录）。
+///
+/// 开发/测试环境（cargo target 目录）下通常不存在，返回 `None` 即可。
+pub fn bundled_kernel_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?.join("kernel");
+    if dir.join(core_file_name()).is_file() && dir.join(cli_file_name()).is_file() {
+        Some(dir)
+    } else {
+        None
+    }
+}
+
+/// 跑 `core -V` 探测版本。输出形如 `easytier-core 2.6.4-8428a89d`，
+/// 取第一段数字点分版本（剥掉 git 后缀）。
+pub fn detect_version(core: &Path) -> Result<KernelVersion> {
+    let output = Command::new(core)
+        .arg("-V")
+        .output()
+        .map_err(|e| KernelError::Probe {
+            path: core.to_path_buf(),
+            reason: format!("-V 执行失败: {e}"),
+        })?;
+
+    let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&output.stderr));
+
+    parse_version_text(&text).ok_or_else(|| KernelError::Probe {
+        path: core.to_path_buf(),
+        reason: format!("无法从 -V 输出识别版本号: {}", text.trim()),
+    })
+}
+
+/// 从 `-V` 文本提取 `数字(.数字)*` 形式的版本号（剥 `-`/`+` 之后的构建元数据）。
+pub fn parse_version_text(text: &str) -> Option<KernelVersion> {
+    for token in text.split_whitespace() {
+        if !token.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let ver = token
+            .split(['-', '+'])
+            .next()
+            .unwrap_or(token)
+            .trim();
+        if ver.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+            if let Ok(v) = KernelVersion::parse(ver) {
+                return Some(v);
+            }
+        }
+    }
+    None
 }
 
 pub fn sha256_file(path: &Path) -> Result<String> {
@@ -444,6 +524,43 @@ mod tests {
         let v = KernelVersion::parse("2.6.4").unwrap();
         s.import_local(&v, KernelChannel::Stable, &core, &cli).unwrap();
         assert!(s.import_local(&v, KernelChannel::Stable, &core, &cli).is_err());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parse_version_text_strips_build_metadata() {
+        let v = parse_version_text("easytier-core 2.6.4-8428a89d").unwrap();
+        assert_eq!(v.as_str(), "2.6.4");
+        assert_eq!(
+            parse_version_text("version 2.10.1+build.3 (x64)").unwrap().as_str(),
+            "2.10.1"
+        );
+        assert!(parse_version_text("no version here").is_none());
+    }
+
+    #[test]
+    fn import_bundled_is_stable_and_not_local() {
+        let (s, root) = temp_store();
+        let src_dir = root.join("src4");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        let core = src_dir.join(if cfg!(windows) { "core.exe" } else { "core" });
+        let cli = src_dir.join(if cfg!(windows) { "cli.exe" } else { "cli" });
+        std::fs::write(&core, b"core-binary").unwrap();
+        std::fs::write(&cli, b"cli-binary").unwrap();
+
+        let v = KernelVersion::parse("2.6.4").unwrap();
+        let install = s.import_bundled(&v, &core, &cli).unwrap();
+
+        assert_eq!(install.manifest.origin, Origin::Bundled);
+        assert!(install.manifest.is_stable(), "bundled kernel must be stable");
+        assert!(
+            !install.manifest.limits.iter().any(|l| l == "local-import"),
+            "bundled kernel must not carry local-import limit"
+        );
+        assert!(install.manifest.limits.iter().any(|l| l == "no-checksum-vs-upstream"));
+        assert_eq!(install.manifest.source.as_deref(), Some(&*format!("bundled:{}", core.display())));
+        assert!(s.verify(&v).unwrap().is_ok());
 
         let _ = std::fs::remove_dir_all(root);
     }

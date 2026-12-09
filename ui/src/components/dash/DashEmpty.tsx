@@ -40,20 +40,20 @@ export function DashEmpty({ system, onOpenKernel, onCreate }: Props) {
     <section className="dash-empty panel">
       <h1>把不同地方的设备接进同一个网络</h1>
       <p className="dim">
-        三步就能组网。内核不随安装包分发，第一步先把它导进来。
+        三步就能组网。安装包自带 EasyTier 2.6.4 内核，启动即就绪。
       </p>
 
       <ol className="steps">
         <li className={`step ${hasKernel ? 'is-done' : 'is-todo'}`}>
           <span className="step-no">{hasKernel ? '✓' : '1'}</span>
           <div className="step-body">
-            <b>导入内核</b>
+            <b>内核就绪</b>
             <span className="dim">
               {checking
                 ? '检查中…'
                 : hasKernel
                   ? `已就绪：${kernelCount} 个版本`
-                  : '还没有可用的 easytier-core / easytier-cli'}
+                  : '未检测到内核，点右侧导入 core.exe / cli.exe'}
             </span>
           </div>
           <button className={hasKernel ? 'ghost small' : 'small'} onClick={onOpenKernel}>

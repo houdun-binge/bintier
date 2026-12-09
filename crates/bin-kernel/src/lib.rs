@@ -12,7 +12,8 @@ pub use manifest::{
     current_arch, current_os, dir_name_for, FileDigests, KernelManifest, Origin, MANIFEST_FILE,
 };
 pub use store::{
-    cli_file_name, core_file_name, sha256_file, KernelInstall, KernelStore, VerifyReport, CAP_FILE,
+    bundled_kernel_dir, cli_file_name, core_file_name, detect_version, parse_version_text,
+    sha256_file, KernelInstall, KernelStore, VerifyReport, CAP_FILE,
 };
 pub use version::KernelVersion;
 
