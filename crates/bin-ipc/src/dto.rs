@@ -328,12 +328,34 @@ pub struct DashboardSampling {
     pub fast: bool,
 }
 
+/// 事件流条目：一条「刚刚发生了什么」。
+///
+/// 它不是日志（日志在实例目录里，按行看），只记用户需要知道的四类事：
+/// 状态迁移、故障与恢复、启停、配置变更。目的是回答两个问题：
+/// **刚才是什么让实例停了**，以及 **谁把它自己拉起来了**。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimelineEntry {
+    pub at_ms: u64,
+    /// `info` / `warn` / `error`
+    pub level: String,
+    /// `lifecycle`（新建/启停/删除/改配置）、`fault`（故障与恢复）、`system`
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<String>,
+    /// 事件发生时的实例名。实例被删后仍然保留 —— 否则那条「已删除」就没有主语。
+    pub instance_name: String,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DashboardView {
     pub generated_at_ms: u64,
     pub instances: Vec<DashboardInstance>,
     pub totals: DashboardTotals,
     pub sampling: DashboardSampling,
+    /// 最近事件，**新→旧**。前端直接顺序渲染，不用再排。
+    #[serde(default)]
+    pub recent: Vec<TimelineEntry>,
 }
 
 // ---------------------------------------------------------------------------

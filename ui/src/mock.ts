@@ -359,6 +359,14 @@ export function createMockBridge() {
             conflicts: 0,
           },
           sampling: { sampled: 0, cached: rows.length, failed: 0, skipped: 0, fast: Boolean(args?.fast) },
+          recent: rows.slice(0, 6).map((r, i) => ({
+            at_ms: Date.now() - i * 37_000,
+            level: i === 0 ? 'info' : i === 1 ? 'warn' : 'info',
+            kind: 'lifecycle',
+            instance_id: r.id,
+            instance_name: r.name,
+            text: i === 0 ? '已启动 · 10.126.126.10' : i === 1 ? '控制面失联，RPC 无响应' : '控制面已恢复',
+          })),
         } as unknown as T;
       }
 

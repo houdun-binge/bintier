@@ -23,8 +23,8 @@ pub use dispatch::{dispatch, dispatch_str, COMMANDS};
 pub use dto::{
     CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals, DashboardView,
     ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NodeView,
-    PreflightIssue, PreflightReport, RoutesView, RunningView, SystemView, TopologyView,
-    UpdateInstanceInput, VerifyView,
+    PreflightIssue, PreflightReport, RoutesView, RunningView, SystemView, TimelineEntry,
+    TopologyView, UpdateInstanceInput, VerifyView,
 };
 pub use error::{code, IpcError};
 pub use events::{AppEvent, EVENT_CHANNEL};

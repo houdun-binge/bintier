@@ -92,7 +92,7 @@ TUN 组网需要管理员权限。未提权时启动 TUN 实例会收到 `E5001`
 
 ```bash
 cargo test --workspace --offline
-# 184 passed / 0 failed（8 个套件）
+# 196 passed / 0 failed（8 个套件）
 ```
 
 前端类型检查：
