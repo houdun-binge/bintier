@@ -38,33 +38,49 @@
   box-sizing: border-box;
 }
 
-/* 深色面板上，Chromium 默认给的是浅色宽滚动条 + 上下箭头按钮，像在深色卡片边上
- * 贴了一条胶带。统一改成 10px 无箭头、半透明圆头，靠 border+padding-box 把滑块
- * 收到 6px 视觉宽度，轨道透明——滚动条只在需要时"浮"在内容边缘，不额外占视线。 */
+/* 滚动条：悬浮细条，不是嵌在边上的槽。
+ *
+ * 上一版是 10px 槽 + 6px 滑块 + 2px 内缩，量出来仍然像贴在面板右边缘的一条
+ * 灰胶带：滑块离边只有 2px、顶端顶到面板圆角的直角处、而且 .dash-scroll 用
+ * scrollbar-gutter: stable 在不溢出时也常驻 10px 空槽，右侧凭空多一条空带。
+ *
+ * 这一版按「悬浮」来画：
+ * - 槽 12px，滑块四周各留 4px 透明 border → 视觉宽度 4px，离面板边 4px
+ * - track 上下各留 6px，滑块不会从标题栏或圆角直角处穿出去
+ * - 静止时完全透明，指针进容器才浮现 4px 细条 —— 不读的时候整页是干净的
+ * - 箭头压成 0，corner 透明
+ */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
 }
 
 ::-webkit-scrollbar-track {
   background: transparent;
+  /* 只在 block 方向留白：左右留会吃掉槽宽，滑块就没宽度了 */
+  border-block: 6px solid transparent;
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(230, 237, 243, 0.16);
-  border: 2px solid transparent;
-  border-radius: 8px;
-  background-clip: padding-box;
+  background-color: transparent;
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+
+/* 覆盖式：静止时滑块完全透明，鼠标进入滚动容器才浮现。
+ * 这样不滚动的时候页面上没有任何「槽 / 框 / 竖条」，需要时它才出现。 */
+:is(.dash-scroll, .events, .detail-col, .sidebar, .adv-body, textarea, .log):hover::-webkit-scrollbar-thumb {
+  background-color: rgba(230, 237, 243, 0.26);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(230, 237, 243, 0.28);
-  background-clip: padding-box;
+  background-color: rgba(230, 237, 243, 0.36);
 }
 
 ::-webkit-scrollbar-thumb:active {
-  background: rgba(230, 237, 243, 0.34);
-  background-clip: padding-box;
+  background-color: rgba(230, 237, 243, 0.5);
 }
 
 /* 箭头按钮在 Chromium 里一旦被 styling 就会留下两个小方块，直接压掉 */
@@ -82,7 +98,7 @@
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(230, 237, 243, 0.18) transparent;
+    scrollbar-color: rgba(230, 237, 243, 0.14) transparent;
   }
 }
 
@@ -1444,13 +1460,15 @@ button.danger:hover:not(:disabled) {
 .dash-scroll {
   flex: 0 1 auto;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  /* 滚动条出现时不贴边，否则会压住卡片右侧描边。 */
-  padding-right: 2px;
-  scrollbar-gutter: stable;
+  /* 这里原来有 scrollbar-gutter: stable。它的本意是「滚动条出现时别让卡片重排」，
+   * 但 stable 在内容没溢出时也常驻一条 12px 空槽，页面右侧于是比左侧多出 12px，
+   * 看上去就是凭空多了一个空框。改成默认 auto：不溢出就没有槽，溢出才占位。
+   * 滑块自己带了 4px 透明 border 内缩，不再需要 padding-right 让位。 */
   /* 底部渐隐：卡片被截断时给一个「下面还有」的视觉提示，而不是硬切一刀。 */
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
@@ -2111,7 +2129,11 @@ button.danger:hover:not(:disabled) {
   padding: 3px 0;
   flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* 底部渐隐：最后一条被截断时给「还能往下滚」的提示。
+   * 原来靠一根常驻灰滑块来暗示，现在滑块收起来了，得让内容自己说话。 */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
 }
 
 .ev {
