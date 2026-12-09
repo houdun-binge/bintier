@@ -168,6 +168,8 @@ export interface InstanceView {
   proxy_networks: ProxyNetwork[];
   advanced?: AdvancedFlags;
   status: InstanceStatus;
+  /** 落盘事件流里该实例最后一条事件的时间（毫秒）；`list_instances` 才会填。 */
+  last_event_at_ms?: number;
   state_label: string;
   health: Health;
   health_label: string;
@@ -351,6 +353,12 @@ export interface DashboardInstance {
   avg_latency_ms?: number;
   traffic_source: TrafficSource;
   since: string;
+  /**
+   * 该实例最后一条事件的时间（毫秒），来自落盘的 timeline.jsonl。
+   * 「x 分钟前停止」必须用它：`since` 在跨进程读取时会被后端填成「现在」，
+   * 拿它算相对时间永远显示「1 秒前」。
+   */
+  last_event_at_ms?: number;
   restart_count: number;
   fault?: FaultCodeName;
   conflict_count: number;

@@ -356,6 +356,7 @@ mod tests {
             peers: Vec::new(),
             proxy_networks: Vec::new(),
             advanced: Default::default(),
+            last_event_at_ms: None,
             status: InstanceStatus::new(id, "2.6.4", "t0"),
             state_label: "运行中".into(),
             health: bin_state::Health::Healthy,

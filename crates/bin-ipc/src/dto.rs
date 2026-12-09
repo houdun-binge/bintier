@@ -46,6 +46,12 @@ pub struct InstanceView {
     pub advanced: AdvancedFlags,
 
     pub status: InstanceStatus,
+    /// 落盘事件流里该实例的最后一条事件时间（毫秒）。
+    ///
+    /// 侧栏的「x 秒前」用它，不用 `status.since` —— 原因同
+    /// [`DashboardInstance::last_event_at_ms`]：`since` 在跨进程时会被填成当前时间。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_event_at_ms: Option<u64>,
     pub state_label: String,
     pub health: Health,
     pub health_label: String,
@@ -275,6 +281,13 @@ pub struct DashboardInstance {
     pub traffic_source: bin_instance::TrafficSource,
 
     pub since: String,
+    /// 该实例在事件流里的最后一条事件时间（毫秒）。
+    ///
+    /// 卡片上的「x 分钟前停止」必须用它，不能用 `since`：`Manager` 的状态缓存是
+    /// **内存态**，跨进程读取时 `since` 会被填成「现在」，算相对时间永远是
+    /// 「1 秒前停止」。事件流是落盘的，跨进程、跨重启都还在。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_event_at_ms: Option<u64>,
     pub restart_count: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fault: Option<FaultCodeType>,
@@ -400,6 +413,7 @@ mod tests {
             }],
             proxy_networks: Vec::new(),
             advanced: Default::default(),
+            last_event_at_ms: None,
             status: st,
             state_label: "已创建".into(),
             health: Health::Down,

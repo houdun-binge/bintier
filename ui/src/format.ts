@@ -42,14 +42,23 @@ export function formatClock(atMs: number): string {
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+/** 距某个毫秒时间戳多久了。用于「1 秒前停止」这类文案。 */
+export function sinceMsText(atMs: number | null | undefined): string {
+  if (atMs == null || !Number.isFinite(atMs)) return '—';
+  const ms = Date.now() - atMs;
+  // 时钟回拨或后端比本机快，都不要显示「-3 秒前」。
+  const sec = Math.max(0, Math.round(ms / 1000));
+  if (sec < 3) return '刚刚';
+  if (sec < 60) return `${sec} 秒前`;
+  if (sec < 3600) return `${Math.floor(sec / 60)} 分钟前`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)} 小时前`;
+  return `${Math.floor(sec / 86400)} 天前`;
+}
+
 /** 相对时间，用于「已运行 12 分钟」这类文案。 */
 export function sinceText(iso: string | undefined): string {
   if (!iso) return '—';
   const t = new Date(iso).getTime();
   if (Number.isNaN(t)) return '—';
-  const sec = Math.max(0, Math.round((Date.now() - t) / 1000));
-  if (sec < 60) return `${sec} 秒前`;
-  if (sec < 3600) return `${Math.floor(sec / 60)} 分钟前`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)} 小时前`;
-  return `${Math.floor(sec / 86400)} 天前`;
+  return sinceMsText(t);
 }

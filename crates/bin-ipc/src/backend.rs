@@ -168,13 +168,17 @@ impl Backend {
         let inner = self.lock();
         let all = inner.mgr.list().map_err(IpcError::from)?;
         let conflicts = detect_subnet_conflicts(&all);
+        // 每个实例补上「最后一条事件」时间，侧栏才能显示真实相对时间。
+        let (_, last_event) = read_events(&inner);
         let mut out = Vec::with_capacity(all.len());
         for cfg in &all {
             let status = inner
                 .mgr
                 .status(&cfg.id)
                 .unwrap_or_else(|_| InstanceStatus::new(&cfg.id, &cfg.kernel_version, now_iso8601()));
-            out.push(inner.build_view(cfg, &status, &conflicts));
+            let mut view = inner.build_view(cfg, &status, &conflicts);
+            view.last_event_at_ms = last_event.get(&cfg.id).copied();
+            out.push(view);
         }
         Ok(out)
     }
@@ -562,6 +566,11 @@ impl Backend {
         };
         let mut rows = Vec::with_capacity(all.len());
 
+        // 读一次时间线，两处用：底部事件流取最新 24 条，各实例取「最后一条事件」时间。
+        // 多读 200 行的成本可以忽略（同一个文件的顺序读），换来的是卡片上的相对时间
+        // 不再依赖会被伪造的 `since`。
+        let (all_events, last_event) = read_events(&inner);
+
         for cfg in &all {
             let status = inner
                 .mgr
@@ -605,16 +614,14 @@ impl Backend {
                 sampling.cached += 1;
             }
 
-            rows.push(inner.dashboard_row(cfg, &status, &conflicts, now, running));
+            let last_at = last_event.get(&cfg.id).copied();
+            rows.push(inner.dashboard_row(cfg, &status, &conflicts, now, running, last_at));
         }
 
         let totals = totals_of(&rows);
         // 新→旧：前端直接顺序渲染，不用为「倒序」再排一次。
         // 从盘上读，所以 CLI 另一个进程写下的事件这里也看得见。
-        let recent = read_timeline(
-            &inner.mgr.paths().base().join(TIMELINE_FILE),
-            TIMELINE_RETURN,
-        );
+        let recent: Vec<TimelineEntry> = all_events.into_iter().take(TIMELINE_RETURN).collect();
         Ok(DashboardView {
             generated_at_ms: now,
             instances: rows,
@@ -784,6 +791,9 @@ impl Inner {
             proxy_networks: cfg.proxy_networks.clone(),
             advanced: cfg.advanced.clone(),
             status: status.clone(),
+            // 默认 None：只有 `list_instances` 会为了侧栏补上（单条 get 也走这里，
+            // 详情页不显示相对时间，不必为此多读一次时间线）。
+            last_event_at_ms: None,
             state_label: status.state.label().to_string(),
             health: status.health(),
             health_label: status.health_label().to_string(),
@@ -805,6 +815,7 @@ impl Inner {
         conflicts: &[(String, String)],
         now: u64,
         running: bool,
+        last_event_at_ms: Option<u64>,
     ) -> DashboardInstance {
         let (rate, latency, last_at) = match self.metrics.get(&cfg.id) {
             Some(r) => (r.latest_rate(), r.avg_latency(), r.last().map(|t| t.at_ms)),
@@ -840,6 +851,7 @@ impl Inner {
                 .copied()
                 .unwrap_or(TrafficSource::None),
             since: status.since.clone(),
+            last_event_at_ms,
             restart_count: status.restart_count,
             fault: status.fault,
             conflict_count: conflicts
@@ -1004,6 +1016,24 @@ fn read_timeline(path: &Path, limit: usize) -> Vec<TimelineEntry> {
         .filter_map(|l| serde_json::from_str::<TimelineEntry>(l.trim()).ok())
         .take(limit)
         .collect()
+}
+
+/// 一次读盘，同时给出「最新 N 条事件」和「每个实例的最后一条事件时间」。
+///
+/// 后者是卡片的「x 分钟前停止」唯一可信来源：`InstanceStatus.since` 存在
+/// `Manager` 的内存缓存里，进程重启后 cache 是空的，`reconcile` 只能拿当前时间
+/// 顶上，于是相对时间永远显示「1 秒前」。事件流是落盘的，不受这条影响。
+///
+/// 返回的事件列表是**新→旧**，所以某 id 第一次出现就是它的最新事件。
+fn read_events(inner: &Inner) -> (Vec<TimelineEntry>, BTreeMap<String, u64>) {
+    let events = read_timeline(&inner.mgr.paths().base().join(TIMELINE_FILE), TIMELINE_KEEP);
+    let mut last: BTreeMap<String, u64> = BTreeMap::new();
+    for e in &events {
+        if let Some(id) = e.instance_id.as_deref() {
+            last.entry(id.to_string()).or_insert(e.at_ms);
+        }
+    }
+    (events, last)
 }
 
 /// 远端链路计数。`Local` 不计入任何一项 —— 与 `diff_peers` 的口径保持一致，
@@ -1567,6 +1597,7 @@ mod tests {
             avg_latency_ms: lat,
             traffic_source: src,
             since: "2026-12-08T00:00:00Z".into(),
+            last_event_at_ms: None,
             restart_count: 0,
             fault: None,
             conflict_count: 0,
