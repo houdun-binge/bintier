@@ -402,6 +402,27 @@ export interface DashboardView {
   sampling: DashboardSampling;
   /** 最近事件，**新→旧**。 */
   recent: TimelineEntry[];
+  /** 指向已删除实例的事件条数。0 时不显示清理入口。 */
+  orphan_events?: number;
+}
+
+/** 清理失效事件的结果。 */
+export interface PurgeEventsView {
+  removed: number;
+  kept: number;
+}
+
+/**
+ * 一个网络 = 同一 network.name 下的实例集合。
+ *
+ * 后端只能按名字聚合：secret 在本地是逐实例的 DPAPI 引用，彼此不可比。
+ */
+export interface NetworkView {
+  key: string;
+  name: string;
+  instance_ids: string[];
+  total: number;
+  running: number;
 }
 
 export type TimelineLevel = 'info' | 'warn' | 'error';

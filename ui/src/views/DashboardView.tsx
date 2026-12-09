@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { errorText } from '../api';
+import { api, errorText } from '../api';
 import { formatBps, formatClock, formatMs } from '../format';
 import { FAULT_LABELS } from '../types';
-import type { DashboardInstance, SystemView } from '../types';
+import type { DashboardInstance, DashboardTotals, NetworkView, SystemView } from '../types';
 import { useDashboard } from '../hooks/useDashboard';
 import { AlertStrip } from '../components/dash/AlertStrip';
 import type { DashAlert } from '../components/dash/AlertStrip';
@@ -68,6 +68,63 @@ interface Props {
 function sortWeight(r: DashboardInstance): number {
   if (r.fault || r.health === 'degraded' || r.conflict_count > 0) return 0;
   return r.state === 'running' ? 1 : 2;
+}
+
+/**
+ * 只看某个网络时的合计。
+ *
+ * 「全部」一律用后端 `totals`（唯一权威口径）；只有选中单个网络时才在这里
+ * 就地算——否则为了一个筛选态再发一次 IPC 不值得。算法与后端 `totals_of`
+ * 保持一致：延迟按在线节点数加权，无权重时退化成算术平均。
+ * 改后端口径时记得同步这里，`estimated` / `conflicts` 的定义也别走偏。
+ */
+function localTotals(rows: DashboardInstance[]): DashboardTotals {
+  const t: DashboardTotals = {
+    instances: rows.length,
+    running: 0,
+    idle: 0,
+    faulted: 0,
+    degraded: 0,
+    online: 0,
+    p2p: 0,
+    relay: 0,
+    unknown: 0,
+    tx_bps: 0,
+    rx_bps: 0,
+    avg_latency_ms: undefined,
+    estimated: 0,
+    conflicts: 0,
+  };
+  let wSum = 0;
+  let wN = 0;
+  let sSum = 0;
+  let sN = 0;
+  for (const r of rows) {
+    if (r.state === 'running') {
+      t.running += 1;
+      t.online += r.online;
+      t.p2p += r.p2p;
+      t.relay += r.relay;
+      t.unknown += r.unknown;
+      t.tx_bps += r.rate.tx_bps;
+      t.rx_bps += r.rate.rx_bps;
+      if (r.avg_latency_ms != null) {
+        wSum += r.avg_latency_ms * r.online;
+        wN += r.online;
+        sSum += r.avg_latency_ms;
+        sN += 1;
+      }
+      if (r.traffic_source !== 'stats') t.estimated += 1;
+    } else {
+      t.idle += 1;
+    }
+    if (r.fault) t.faulted += 1;
+    if (r.health === 'degraded') t.degraded += 1;
+    if (r.conflict_count > 0) t.conflicts += 1;
+  }
+  if (wN > 0) t.avg_latency_ms = wSum / wN;
+  else if (sN > 0) t.avg_latency_ms = sSum / sN;
+  return t;
 }
 
 function buildAlerts(
@@ -158,23 +215,61 @@ export function DashboardView({
   const { view, history, series, error } = data;
   const [filter, setFilter] = useState<Filter>('all');
   const [eventsOpen, setEventsOpen] = useState(false);
+  /** 网络筛选：`all` 或 NetworkView.key。 */
+  const [scope, setScope] = useState('all');
+  const [nets, setNets] = useState<NetworkView[]>([]);
 
   const rows = view?.instances ?? [];
   const totals = view?.totals;
 
+  // 网络栏跟着总览的节拍刷新：启停会改变 running 计数，只在挂载时取一次
+  // 会一直显示挂载那一刻的数字。一次 list_networks 只读配置，不碰内核。
+  const tick = view?.generated_at_ms;
+  useEffect(() => {
+    if (!tick) return;
+    let alive = true;
+    void api
+      .networks()
+      .then((list) => {
+        if (alive) setNets(list);
+      })
+      .catch(() => {
+        /* 网络栏是辅助信息，取不到就不显示，不要顶掉总览 */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tick]);
+
+  // 选中的网络被删空后得退回「全部」，否则会卡在一个永远空着的筛选里。
+  useEffect(() => {
+    if (scope !== 'all' && !nets.some((n) => n.key === scope)) setScope('all');
+  }, [nets, scope]);
+
+  const scopeIds = useMemo(
+    () => (scope === 'all' ? null : new Set(nets.find((n) => n.key === scope)?.instance_ids ?? [])),
+    [nets, scope],
+  );
+  const visible = useMemo(
+    () => (scopeIds ? rows.filter((r) => scopeIds.has(r.id)) : rows),
+    [rows, scopeIds],
+  );
+
   const sorted = useMemo(() => {
-    const list = rows.slice().sort((a, b) => sortWeight(a) - sortWeight(b) || a.name.localeCompare(b.name));
+    const list = visible.slice().sort((a, b) => sortWeight(a) - sortWeight(b) || a.name.localeCompare(b.name));
     if (filter === 'running') return list.filter((r) => r.state === 'running');
     if (filter === 'alert') {
       return list.filter((r) => r.fault || r.health === 'degraded' || r.conflict_count > 0);
     }
     return list;
-  }, [rows, filter]);
+  }, [visible, filter]);
 
   const alerts = useMemo(
-    () => buildAlerts(rows, system, onOpen, onRestart, onRestartElevated),
-    [rows, system, onOpen, onRestart, onRestartElevated],
+    () => buildAlerts(visible, system, onOpen, onRestart, onRestartElevated),
+    [visible, system, onOpen, onRestart, onRestartElevated],
   );
+
+  const onPurged = useCallback(() => data.refresh(), [data]);
 
   if (!view) {
     return (
@@ -195,7 +290,8 @@ export function DashboardView({
     );
   }
 
-  const t = totals!;
+  // 「全部」用后端 totals（唯一口径）；选中单个网络时就地聚合，见 localTotals 的注释。
+  const t = scope === 'all' ? totals! : localTotals(visible);
   const totalRate = t.tx_bps + t.rx_bps;
   // 有采样点不等于有流量：全程 0 时画出来是一条贴底的线，看着像坏图。
   const hasTraffic = history.some((p) => p.tx > 0 || p.rx > 0);
@@ -206,129 +302,171 @@ export function DashboardView({
       {error ? <div className="banner banner-error">刷新失败：{errorText(error)}</div> : null}
 
       {/* 滚动区只包上面两段：实例再多也让事件 ticker 钉在底部。 */}
-      <div className="dash-scroll">
-        <KpiStrip
-          cells={[
-            {
-              key: 'running',
-              label: '运行中',
-              value: String(t.running),
-              suffix: `/ ${t.instances}`,
-              tone: t.running > 0 ? 'ok' : 'default',
-              foot: t.running === t.instances ? '全部在运行' : `${t.instances - t.running} 个未运行`,
-              hint: '点击只看运行中的实例',
-              active: filter === 'running',
-              onClick: () => setFilter(filter === 'running' ? 'all' : 'running'),
-            },
-            {
-              key: 'online',
-              label: '在线节点',
-              value: String(t.online),
-              suffix: t.unknown > 0 ? `· ${t.unknown} 未知` : undefined,
-              tone: t.online > 0 ? 'accent' : 'default',
-              foot: t.online > 0 ? `${t.p2p} 直连 · ${t.relay} 中转` : '暂无远端节点',
-              hint: '所有运行实例的远端节点之和（不含本机）',
-            },
-            {
-              key: 'p2p',
-              label: '直连 / 中转',
-              value: String(t.p2p),
-              suffix: `/ ${t.relay}`,
-              tone: t.p2p > 0 ? 'p2p' : 'default',
-              foot: directRate == null ? '无链路' : `${directRate}% 直连率`,
-              hint: '直连与经中继的节点数；relay 越多延迟越高',
-            },
-            {
-              key: 'rate',
-              label: '总吞吐',
-              value: totalRate > 0 ? `≈ ${formatBps(totalRate)}` : '≈ 0 B/s',
-              tone: totalRate > 0 ? 'accent' : 'default',
-              foot: (
-                <span className="mono">
-                  <span className="tx">↑{formatBps(t.tx_bps)}</span>
-                  <span className="rx">↓{formatBps(t.rx_bps)}</span>
-                </span>
-              ),
-              hint: '各实例瞬时速率之和。采样时刻不同，只能算近似值',
-            },
-            {
-              key: 'latency',
-              label: '平均延迟',
-              value: formatMs(t.avg_latency_ms),
-              suffix: t.online > 0 ? `· ${t.online} 加权` : undefined,
-              tone: t.avg_latency_ms == null ? 'default' : t.avg_latency_ms < 80 ? 'ok' : 'relay',
-              foot:
-                t.avg_latency_ms == null
-                  ? '无可用样本'
-                  : t.avg_latency_ms < 80
-                    ? '链路良好'
-                    : t.avg_latency_ms < 150
-                      ? '一般，可接受'
-                      : '偏高，注意中转占比',
-              hint: '按各实例在线节点数加权，不是简单平均',
-            },
-          ]}
-          spark={
-            hasTraffic ? (
-              <Sparkline points={history} height={34} emptyText="" />
-            ) : (
-              <span className="kpi-spark-empty">
-                {t.running === 0 ? '无运行实例' : history.length < 2 ? '正在积累采样' : '近 2 分钟无流量'}
-              </span>
-            )
-          }
-        />
-
-        <AlertStrip alerts={alerts} />
-
-        <header className="dash-head">
-          <h2>实例</h2>
-          <span className="dim small">
-            {sorted.length}/{rows.length}
-          </span>
-          <div className="seg">
-            <button className={filter === 'all' ? 'is-on' : ''} onClick={() => setFilter('all')}>
-              全部
-            </button>
-            <button className={filter === 'running' ? 'is-on' : ''} onClick={() => setFilter('running')}>
-              运行中
-            </button>
+      <div className="dash-cols">
+        {nets.length > 1 && (
+          <aside className="net-rail" aria-label="网络筛选">
+            <div className="net-rail-head">网络</div>
             <button
-              className={filter === 'alert' ? 'is-on' : ''}
-              onClick={() => setFilter('alert')}
-              disabled={alerts.length === 0}
+              type="button"
+              className={`net-item ${scope === 'all' ? 'is-on' : ''}`}
+              onClick={() => setScope('all')}
+              title="不筛选，显示全部实例"
             >
-              需处理
+              <span className={`net-dot ${t.running > 0 ? 'is-on' : ''}`} />
+              <span className="net-name">全部</span>
+              <span className="net-count mono">
+                {t.running}/{t.instances}
+              </span>
             </button>
-          </div>
-          <div className="flex-1" />
-          <RefreshStamp
-            atMs={view.generated_at_ms}
-            extra={`采样 ${view.sampling.sampled} · 复用缓存 ${view.sampling.cached} · 失败 ${view.sampling.failed}`}
+            {nets.map((n) => (
+              <button
+                key={n.key}
+                type="button"
+                className={`net-item ${scope === n.key ? 'is-on' : ''}`}
+                onClick={() => setScope(scope === n.key ? 'all' : n.key)}
+                title={`${n.name}：${n.total} 个实例，${n.running} 个运行中`}
+              >
+                <span className={`net-dot ${n.running > 0 ? 'is-on' : ''}`} />
+                <span className="net-name">{n.name}</span>
+                <span className="net-count mono">
+                  {n.running}/{n.total}
+                </span>
+              </button>
+            ))}
+          </aside>
+        )}
+        <div className="dash-scroll">
+          <KpiStrip
+            cells={[
+              {
+                key: 'running',
+                label: '运行中',
+                value: String(t.running),
+                suffix: `/ ${t.instances}`,
+                tone: t.running > 0 ? 'ok' : 'default',
+                foot: t.running === t.instances ? '全部在运行' : `${t.instances - t.running} 个未运行`,
+                hint: '点击只看运行中的实例',
+                active: filter === 'running',
+                onClick: () => setFilter(filter === 'running' ? 'all' : 'running'),
+              },
+              {
+                key: 'online',
+                label: '在线节点',
+                value: String(t.online),
+                suffix: t.unknown > 0 ? `· ${t.unknown} 未知` : undefined,
+                tone: t.online > 0 ? 'accent' : 'default',
+                foot: t.online > 0 ? `${t.p2p} 直连 · ${t.relay} 中转` : '暂无远端节点',
+                hint: '所有运行实例的远端节点之和（不含本机）',
+              },
+              {
+                key: 'p2p',
+                label: '直连 / 中转',
+                value: String(t.p2p),
+                suffix: `/ ${t.relay}`,
+                tone: t.p2p > 0 ? 'p2p' : 'default',
+                foot: directRate == null ? '无链路' : `${directRate}% 直连率`,
+                hint: '直连与经中继的节点数；relay 越多延迟越高',
+              },
+              {
+                key: 'rate',
+                label: '总吞吐',
+                value: totalRate > 0 ? `≈ ${formatBps(totalRate)}` : '≈ 0 B/s',
+                tone: totalRate > 0 ? 'accent' : 'default',
+                foot: (
+                  <span className="mono">
+                    <span className="tx">↑{formatBps(t.tx_bps)}</span>
+                    <span className="rx">↓{formatBps(t.rx_bps)}</span>
+                  </span>
+                ),
+                hint: '各实例瞬时速率之和。采样时刻不同，只能算近似值',
+              },
+              {
+                key: 'latency',
+                label: '平均延迟',
+                value: formatMs(t.avg_latency_ms),
+                suffix: t.online > 0 ? `· ${t.online} 加权` : undefined,
+                tone: t.avg_latency_ms == null ? 'default' : t.avg_latency_ms < 80 ? 'ok' : 'relay',
+                foot:
+                  t.avg_latency_ms == null
+                    ? '无可用样本'
+                    : t.avg_latency_ms < 80
+                      ? '链路良好'
+                      : t.avg_latency_ms < 150
+                        ? '一般，可接受'
+                        : '偏高，注意中转占比',
+                hint: '按各实例在线节点数加权，不是简单平均',
+              },
+            ]}
+            spark={
+              hasTraffic ? (
+                <Sparkline points={history} height={34} emptyText="" />
+              ) : (
+                <span className="kpi-spark-empty">
+                  {t.running === 0 ? '无运行实例' : history.length < 2 ? '正在积累采样' : '近 2 分钟无流量'}
+                </span>
+              )
+            }
           />
-        </header>
 
-        <section className="icard-grid">
-          {sorted.length === 0 && <div className="panel pad dim">没有符合条件的实例，切回「全部」看看</div>}
-          {sorted.map((row) => (
-            <InstanceCard
-              key={row.id}
-              row={row}
-              points={series[row.id] ?? []}
-              busy={busyId === row.id}
-              onOpen={() => onOpen(row.id)}
-              onStart={() => onStart(row.id)}
-              onStop={() => onStop(row.id)}
-              onRestart={() => onRestart(row.id)}
-              onShare={() => onShare(row.id)}
+          <AlertStrip alerts={alerts} />
+
+          <header className="dash-head">
+            <h2>{scope === 'all' ? '实例' : nets.find((n) => n.key === scope)?.name ?? '网络'}</h2>
+            <span className="dim small">
+              {sorted.length}/{visible.length}
+            </span>
+            <div className="seg">
+              <button className={filter === 'all' ? 'is-on' : ''} onClick={() => setFilter('all')}>
+                全部
+              </button>
+              <button className={filter === 'running' ? 'is-on' : ''} onClick={() => setFilter('running')}>
+                运行中
+              </button>
+              <button
+                className={filter === 'alert' ? 'is-on' : ''}
+                onClick={() => setFilter('alert')}
+                disabled={alerts.length === 0}
+              >
+                需处理
+              </button>
+            </div>
+            <div className="flex-1" />
+            <RefreshStamp
+              atMs={view.generated_at_ms}
+              extra={`采样 ${view.sampling.sampled} · 复用缓存 ${view.sampling.cached} · 失败 ${view.sampling.failed}`}
             />
-          ))}
-        </section>
+          </header>
+
+          <section className="icard-grid">
+            {sorted.length === 0 && (
+              <div className="panel pad dim">
+                {scope === 'all'
+                  ? '没有符合条件的实例，切回「全部」看看'
+                  : `「${nets.find((n) => n.key === scope)?.name ?? scope}」下没有符合条件的实例`}
+              </div>
+            )}
+            {sorted.map((row) => (
+              <InstanceCard
+                key={row.id}
+                row={row}
+                points={series[row.id] ?? []}
+                busy={busyId === row.id}
+                onOpen={() => onOpen(row.id)}
+                onStart={() => onStart(row.id)}
+                onStop={() => onStop(row.id)}
+                onRestart={() => onRestart(row.id)}
+                onShare={() => onShare(row.id)}
+              />
+            ))}
+          </section>
+        </div>
       </div>
 
       <EventFeed
         entries={view.recent ?? []}
+        orphans={view.orphan_events ?? 0}
         onOpen={onOpen}
+        onPurged={onPurged}
         open={eventsOpen}
         onToggle={() => setEventsOpen((v) => !v)}
       />

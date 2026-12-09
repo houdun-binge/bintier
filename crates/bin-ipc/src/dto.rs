@@ -369,6 +369,34 @@ pub struct DashboardView {
     /// 最近事件，**新→旧**。前端直接顺序渲染，不用再排。
     #[serde(default)]
     pub recent: Vec<TimelineEntry>,
+    /// 指向已删除实例的事件条数。前端据此决定是否露出「清理」入口：
+    /// 为 0 时不该出现一个点了没反应的按钮。
+    #[serde(default)]
+    pub orphan_events: usize,
+}
+
+/// 清理失效事件的结果。
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PurgeEventsView {
+    pub removed: usize,
+    pub kept: usize,
+}
+
+/// 一个「网络」：同一 EasyTier 网络下的全部实例。
+///
+/// 聚合键是 `network.name`。**注意**：EasyTier 用 name + secret 共同标识网络，
+/// 而 secret 在本地是逐实例的 DPAPI 引用（`dpapi:inst:<id>`），彼此不可比，
+/// 所以这里只能按名字分组 —— 同名不同密钥的两组会被合并成一组。等 secret
+/// 有了可比较的指纹（哈希前缀）再收紧口径。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetworkView {
+    /// 分组键。空网络名用空串，前端按空串显示「未命名网络」。
+    pub key: String,
+    pub name: String,
+    /// 该网络下的实例 id，按实例名排序。
+    pub instance_ids: Vec<String>,
+    pub total: usize,
+    pub running: usize,
 }
 
 // ---------------------------------------------------------------------------

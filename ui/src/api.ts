@@ -16,8 +16,10 @@ import type {
   ListenersSection,
   LogTail,
   MetricsView,
+  NetworkView,
   NodeInfo,
   PreflightReport,
+  PurgeEventsView,
   RouteInfo,
   SystemView,
   TopologyView,
@@ -75,6 +77,10 @@ export const api = {
   /** 总览聚合。`fast` 只读缓存不采样，用于首屏。 */
   dashboard: (fast = false) => call<DashboardView>('dashboard_summary', { fast }),
   listenerDefaults: () => call<ListenersSection>('listener_defaults'),
+  /** 按网络名聚合，供总览左侧网络栏使用。 */
+  networks: () => call<NetworkView[]>('list_networks'),
+  /** 清掉指向已删除实例的事件；活实例的历史不动。 */
+  purgeEvents: () => call<PurgeEventsView>('purge_events'),
   listInstances: () => call<InstanceView[]>('list_instances'),
   getInstance: (instanceId: string) => call<InstanceView>('get_instance', { instanceId }),
   preflight: (instanceId: string) => call<PreflightReport>('preflight_instance', { instanceId }),

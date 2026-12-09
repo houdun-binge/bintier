@@ -7,7 +7,7 @@
 //! `easytier-cli` 调用是**阻塞子进程**，1Hz 轮询 + 用户点按钮会撞在一起，
 //! 串行反而是想要的语义（同一实例的 start/stop 天然互斥）。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -26,9 +26,9 @@ use bin_state::{
 
 use crate::dto::{
     CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals, DashboardView,
-    ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NodeView,
-    PreflightIssue, PreflightReport, RoutesView, RunningView, SystemView, TimelineEntry,
-    TopologyView, UpdateInstanceInput, VerifyView,
+    ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NetworkView,
+    NodeView, PreflightIssue, PreflightReport, PurgeEventsView, RoutesView, RunningView, SystemView,
+    TimelineEntry, TopologyView, UpdateInstanceInput, VerifyView,
 };
 use crate::error::{code, IpcError};
 use crate::events::AppEvent;
@@ -570,6 +570,18 @@ impl Backend {
         // 不再依赖会被伪造的 `since`。
         let (all_events, last_event) = read_events(&inner);
 
+        // 「失效事件」= 主语已被删除的条目（demo-* 之类残留会永远留在文件里）。
+        // 数出来交给前端，为 0 时就不显示清理入口，避免一个点了没反应的按钮。
+        let live_ids: BTreeSet<&str> = all.iter().map(|c| c.id.as_str()).collect();
+        let orphan_events = all_events
+            .iter()
+            .filter(|e| {
+                e.instance_id
+                    .as_deref()
+                    .is_some_and(|id| !live_ids.contains(id))
+            })
+            .count();
+
         for cfg in &all {
             let status = inner
                 .mgr
@@ -627,7 +639,91 @@ impl Backend {
             totals,
             sampling,
             recent,
+            orphan_events,
         })
+    }
+
+    /// 清掉指向已删除实例的事件，返回删了几条。
+    ///
+    /// 为什么不提供「全部清空」：卡片上的「x 分钟前停止」只有事件流这一个可信
+    /// 来源（`status.since` 跨进程会被填成本次读取时刻），一键清空等于把还活着的
+    /// 实例的时间线一起抹掉。这里只删主语已经不存在的事件 —— 它们描述的本来就是
+    /// 已经不在了的东西。
+    pub fn purge_events(&self) -> Result<PurgeEventsView, IpcError> {
+        let inner = self.lock();
+        let path = inner.mgr.paths().base().join(TIMELINE_FILE);
+        let live: BTreeSet<String> = inner
+            .mgr
+            .list()
+            .map_err(IpcError::from)?
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+
+        let all = read_timeline(&path, TIMELINE_KEEP); // 新→旧
+        let total = all.len();
+        let kept: Vec<TimelineEntry> = all
+            .into_iter()
+            .filter(|e| match &e.instance_id {
+                Some(id) => live.contains(id),
+                None => true,
+            })
+            .collect();
+        let removed = total - kept.len();
+
+        if removed > 0 {
+            // 落盘顺序是旧→新，读出来是新的，写回前翻一次。
+            let oldest_first: Vec<TimelineEntry> = kept.iter().rev().cloned().collect();
+            write_timeline(&path, &oldest_first)
+                .map_err(|e| IpcError::internal(format!("{}: {e}", path.display())))?;
+        }
+
+        Ok(PurgeEventsView {
+            removed,
+            kept: kept.len(),
+        })
+    }
+
+    /// 按网络名聚合实例，给总览页左侧的网络栏用。
+    ///
+    /// 只用 `network.name` 作键：secret 在本地是逐实例的 `dpapi:inst:<id>` 引用，
+    /// 不可比，同名不同密钥的两组会被并到一起。这一点写进了 [`NetworkView`] 的
+    /// 注释，等 secret 有可比较的指纹再收紧。
+    pub fn networks(&self) -> Result<Vec<NetworkView>, IpcError> {
+        let inner = self.lock();
+        let all = inner.mgr.list().map_err(IpcError::from)?;
+
+        // key → [(实例名, id, 是否运行)]，BTreeMap 让输出按网络名稳定排序。
+        let mut groups: BTreeMap<String, Vec<(String, String, bool)>> = BTreeMap::new();
+        for cfg in all {
+            let running = inner
+                .mgr
+                .status(&cfg.id)
+                .map(|s| s.state == InstanceState::Running)
+                .unwrap_or(false);
+            groups
+                .entry(cfg.network.name.trim().to_string())
+                .or_default()
+                .push((cfg.name.clone(), cfg.id.clone(), running));
+        }
+
+        Ok(groups
+            .into_iter()
+            .map(|(key, mut items)| {
+                items.sort_by(|a, b| a.0.cmp(&b.0));
+                NetworkView {
+                    name: if key.is_empty() {
+                        "未命名网络".to_string()
+                    } else {
+                        key.clone()
+                    },
+                    instance_ids: items.iter().map(|(_, id, _)| id.clone()).collect(),
+                    total: items.len(),
+                    running: items.iter().filter(|(_, _, r)| *r).count(),
+                    key,
+                }
+            })
+            .collect())
     }
 
     pub fn log_tail(&self, id: &str, lines: Option<usize>) -> Result<LogTail, IpcError> {
@@ -998,6 +1094,20 @@ fn append_timeline(path: &Path, entry: &TimelineEntry) -> std::io::Result<()> {
     body.push('\n');
 
     // 同目录的 `.tmp` 与目标同卷，rename 才是原子的。
+    let tmp = path.with_extension("jsonl.tmp");
+    std::fs::write(&tmp, body)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// 整表重写（旧→新）。清理失效事件时用：比「逐行删」简单，也不会留下半行。
+fn write_timeline(path: &Path, oldest_first: &[TimelineEntry]) -> std::io::Result<()> {
+    let mut body = String::new();
+    for e in oldest_first {
+        let line = serde_json::to_string(e)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+        body.push_str(&line);
+        body.push('\n');
+    }
     let tmp = path.with_extension("jsonl.tmp");
     std::fs::write(&tmp, body)?;
     std::fs::rename(&tmp, path)
@@ -1730,6 +1840,61 @@ mod tests {
         let d = b.dashboard(true).unwrap();
         assert_eq!(d.recent.len(), TIMELINE_RETURN, "总览只回最近一屏");
         assert_eq!(d.recent[0].text, format!("e{}", TIMELINE_KEEP + 39), "新→旧");
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn purge_events_drops_only_orphans() {
+        let (b, base) = backend();
+        let v = b.create_instance(input("gone")).unwrap();
+        // 临时目录没有内核 → 启动被拒，写一条带实例 id 的 error 事件。
+        let _ = b.start_instance(&v.id).unwrap_err();
+        b.record_for_test("still-here");
+        b.remove_instance(&v.id).unwrap();
+
+        let d = b.dashboard(true).unwrap();
+        assert!(d.orphan_events >= 1, "删除实例后它的历史必须被标为失效");
+
+        let r = b.purge_events().unwrap();
+        assert!(r.removed >= 1, "至少有那条启动被拒");
+
+        let d2 = b.dashboard(true).unwrap();
+        assert_eq!(d2.orphan_events, 0);
+        assert!(
+            d2.recent.iter().any(|e| e.text == "still-here"),
+            "没有主语的事件不能顺带删掉"
+        );
+
+        // 幂等：再点一次不该再删东西。
+        assert_eq!(b.purge_events().unwrap().removed, 0);
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn networks_group_by_name() {
+        let (b, base) = backend();
+        let mut a = input("alpha");
+        a.network_name = Some("prod".into());
+        let mut c = input("beta");
+        c.network_name = Some("prod".into());
+        let mut d = input("gamma");
+        d.network_name = Some("lab".into());
+        b.create_instance(a).unwrap();
+        b.create_instance(c).unwrap();
+        b.create_instance(d).unwrap();
+
+        let nets = b.networks().unwrap();
+        assert_eq!(nets.len(), 2, "同名网络必须合成一组");
+
+        let prod = nets.iter().find(|n| n.key == "prod").unwrap();
+        assert_eq!(prod.total, 2);
+        assert_eq!(prod.running, 0, "没启动过就不该算运行中");
+        assert_eq!(prod.instance_ids.len(), 2);
+
+        let lab = nets.iter().find(|n| n.key == "lab").unwrap();
+        assert_eq!(lab.total, 1);
 
         let _ = std::fs::remove_dir_all(base);
     }

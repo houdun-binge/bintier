@@ -28,6 +28,8 @@ pub const UNKNOWN_COMMAND: &str = "B1006";
 pub const COMMANDS: &[&str] = &[
     "system_info",
     "dashboard_summary",
+    "purge_events",
+    "list_networks",
     "listener_defaults",
     "list_instances",
     "get_instance",
@@ -61,6 +63,8 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
             out(backend.dashboard(fast)?)
         }
         "listener_defaults" => out(crate::backend::default_listeners()),
+        "purge_events" => out(backend.purge_events()?),
+        "list_networks" => out(backend.networks()?),
 
         // -- 实例查询 -----------------------------------------------------
         "list_instances" => out(backend.list_instances()?),

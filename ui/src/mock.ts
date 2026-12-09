@@ -301,6 +301,29 @@ export function createMockBridge() {
       case 'listener_defaults':
         return { tcp: 11010, udp: 11010, wg: 0, ws: false } as T;
 
+      case 'list_networks': {
+        const groups = new Map<string, { ids: string[]; running: number }>();
+        for (const i of instances) {
+          const key = (i.network_name ?? '').trim();
+          const g = groups.get(key) ?? { ids: [], running: 0 };
+          g.ids.push(i.id);
+          if (i.status.state === 'running') g.running += 1;
+          groups.set(key, g);
+        }
+        return [...groups.entries()]
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([key, g]) => ({
+            key,
+            name: key || '未命名网络',
+            instance_ids: g.ids,
+            total: g.ids.length,
+            running: g.running,
+          })) as unknown as T;
+      }
+
+      case 'purge_events':
+        return { removed: 0, kept: 0 } as T;
+
       case 'dashboard_summary': {
         const last = ring[ring.length - 1];
         const prev = ring[ring.length - 2] ?? last;
@@ -359,6 +382,7 @@ export function createMockBridge() {
             conflicts: 0,
           },
           sampling: { sampled: 0, cached: rows.length, failed: 0, skipped: 0, fast: Boolean(args?.fast) },
+          orphan_events: 0,
           recent: rows.slice(0, 6).map((r, i) => ({
             at_ms: Date.now() - i * 37_000,
             level: i === 0 ? 'info' : i === 1 ? 'warn' : 'info',
