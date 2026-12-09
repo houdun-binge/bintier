@@ -1,0 +1,13 @@
+[package]
+name = "bin-process"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+bin-config.workspace = true
+bin-kernel.workspace = true
+bin-platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

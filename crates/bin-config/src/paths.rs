@@ -1,0 +1,153 @@
+//! `~/.bintier` 目录布局。
+//!
+//! 目录以实例 **id** 命名（而非 name），这样用户改名不需要搬目录。
+
+use std::path::{Path, PathBuf};
+
+use crate::error::{ConfigError, Result};
+
+pub const BASE_DIR_NAME: &str = ".bintier";
+pub const GLOBAL_FILE: &str = "global.bin.toml";
+pub const INSTANCE_FILE: &str = "instance.bin.toml";
+pub const CORE_FILE: &str = "core.toml";
+
+#[derive(Debug, Clone)]
+pub struct BinPaths {
+    base: PathBuf,
+}
+
+impl BinPaths {
+    /// 解析 `~/.bintier`。
+    pub fn resolve() -> Result<Self> {
+        let home = home_dir().ok_or(ConfigError::NoHomeDir)?;
+        Ok(Self::with_base(home.join(BASE_DIR_NAME)))
+    }
+
+    /// 指定根目录（测试、便携模式、迁移工具用）。
+    pub fn with_base(base: impl Into<PathBuf>) -> Self {
+        Self { base: base.into() }
+    }
+
+    pub fn base(&self) -> &Path {
+        &self.base
+    }
+
+    pub fn global_file(&self) -> PathBuf {
+        self.base.join(GLOBAL_FILE)
+    }
+
+    pub fn instances_dir(&self) -> PathBuf {
+        self.base.join("instances")
+    }
+
+    /// 实例目录：`instances/<id>/`。
+    pub fn instance_dir(&self, id: &str) -> PathBuf {
+        self.instances_dir().join(id)
+    }
+
+    pub fn instance_config(&self, id: &str) -> PathBuf {
+        self.instance_dir(id).join(INSTANCE_FILE)
+    }
+
+    /// 生成物：每次启动重写。
+    pub fn core_toml(&self, id: &str) -> PathBuf {
+        self.instance_dir(id).join(CORE_FILE)
+    }
+
+    pub fn logs_dir(&self, id: &str) -> PathBuf {
+        self.instance_dir(id).join("logs")
+    }
+
+    pub fn kernels_dir(&self) -> PathBuf {
+        self.base.join("kernels")
+    }
+
+    pub fn kernel_dir(&self, dir_name: &str) -> PathBuf {
+        self.kernels_dir().join(dir_name)
+    }
+
+    pub fn runtime_dir(&self) -> PathBuf {
+        self.base.join("runtime")
+    }
+
+    pub fn ports_file(&self) -> PathBuf {
+        self.runtime_dir().join("ports.json")
+    }
+
+    pub fn state_file(&self) -> PathBuf {
+        self.runtime_dir().join("state.json")
+    }
+
+    pub fn secrets_dir(&self) -> PathBuf {
+        self.base.join("secrets")
+    }
+
+    pub fn share_file(&self, name: &str) -> PathBuf {
+        self.base.join(format!("{name}.binshare"))
+    }
+
+    /// 建目录骨架（幂等）。
+    pub fn ensure_layout(&self) -> Result<()> {
+        for dir in [
+            self.base.clone(),
+            self.instances_dir(),
+            self.kernels_dir(),
+            self.runtime_dir(),
+            self.secrets_dir(),
+        ] {
+            std::fs::create_dir_all(&dir).map_err(|e| ConfigError::io(&dir, e))?;
+        }
+        Ok(())
+    }
+
+    /// 校验 id 只能作为单层路径分量，阻断 `..` 穿越。
+    pub fn safe_id(id: &str) -> Result<&str> {
+        let ok = !id.is_empty()
+            && id.len() <= 64
+            && id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        if ok {
+            Ok(id)
+        } else {
+            Err(ConfigError::validation(
+                "id",
+                format!("`{id}` is not a safe path component"),
+            ))
+        }
+    }
+}
+
+/// Windows 用 `USERPROFILE`，类 Unix 用 `HOME`。
+fn home_dir() -> Option<PathBuf> {
+    for key in ["BINTIER_HOME_OVERRIDE", "USERPROFILE", "HOME"] {
+        if let Some(v) = std::env::var_os(key) {
+            if !v.is_empty() {
+                return Some(PathBuf::from(v));
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_is_stable() {
+        let p = BinPaths::with_base("/tmp/bintier");
+        assert!(p.global_file().ends_with("global.bin.toml"));
+        assert!(p.instance_config("abc").ends_with("instances/abc/instance.bin.toml"));
+        assert!(p.core_toml("abc").ends_with("instances/abc/core.toml"));
+        assert!(p.ports_file().ends_with("runtime/ports.json"));
+    }
+
+    #[test]
+    fn ids_cannot_escape() {
+        assert!(BinPaths::safe_id("01JE7ZK3Q9X2M4T8").is_ok());
+        assert!(BinPaths::safe_id("../etc").is_err());
+        assert!(BinPaths::safe_id("a/b").is_err());
+        assert!(BinPaths::safe_id("").is_err());
+    }
+}

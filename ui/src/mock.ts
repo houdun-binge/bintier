@@ -1,0 +1,479 @@
+// 浏览器里跑界面用的假后端。
+//
+// 目的只有一个：在没有 Tauri（本机是 mingw 工具链，构建不了 Tauri）的情况下，
+// 也能把布局、曲线、拓扑图调出来。**它不模拟任何内核行为**：没有子进程、
+// 不创建网卡、不写配置。数据形状严格照抄 `bin-ipc` 的 DTO，字段名写错会立刻
+// 在界面上表现为空白，因此它同时也是契约的冒烟测试。
+//
+// 真机上永远走 `api.ts` 的 Tauri 分支，这个文件不会被打进产物之外的路径
+// （`import()` 会在 Tauri 分支里被摇掉）。
+
+import type {
+  AppEvent,
+  InstanceView,
+  KernelView,
+  NodeInfo,
+  RouteInfo,
+  TopologyView,
+} from './types';
+
+const BOOT = Date.now();
+
+function isoAgo(ms: number): string {
+  return new Date(BOOT - ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function instance(over: Partial<InstanceView> & Pick<InstanceView, 'id' | 'name'>): InstanceView {
+  return {
+    kind: 'tun',
+    kernel_version: '2.6.4',
+    network_name: over.name,
+    ipv4: '10.126.126.10',
+    dhcp: false,
+    hostname: `bintier-${over.name}`,
+    listeners: { tcp: 11010, udp: 11010, wg: 11011, ws: false },
+    peers: [{ uri: 'tcp://public.easytier.cn:11010' }],
+    proxy_networks: [],
+    status: {
+      id: over.id,
+      kernel_version: '2.6.4',
+      state: 'running',
+      rpc_unreachable: false,
+      pid: 4321,
+      rpc_port: 15890,
+      since: isoAgo(1000 * 60 * 12),
+      restart_count: 0,
+    },
+    state_label: '运行中',
+    health: 'healthy',
+    health_label: '健康',
+    has_secret: true,
+    running: {
+      pid: 4321,
+      rpc_port: 15890,
+      log_path: `~/.bintier/instances/${over.id}/logs/core.log`,
+      job_attached: true,
+    },
+    dir: `~/.bintier/instances/${over.id}`,
+    ...over,
+  };
+}
+
+const instances: InstanceView[] = [
+  instance({ id: 'inst-home', name: 'home-lan' }),
+  instance({
+    id: 'inst-game',
+    name: 'game-relay',
+    kind: 'relay',
+    ipv4: undefined,
+    hostname: 'bintier-relay',
+    status: {
+      id: 'inst-game',
+      kernel_version: '2.6.4',
+      state: 'stopped',
+      rpc_unreachable: false,
+      rpc_port: 0,
+      since: isoAgo(1000 * 60 * 60 * 3),
+      restart_count: 1,
+    },
+    state_label: '已停止',
+    health: 'down',
+    health_label: '未运行',
+    running: undefined,
+    peers: [{ uri: 'tcp://10.103.67.33:21010' }],
+  }),
+];
+
+// 计数器：单调递增，曲线才像真的（速率由界面按 delta 算）。
+let tx = 1_204_318;
+let rx = 8_912_004;
+const ring: { at_ms: number; tx_bytes: number; rx_bytes: number }[] = [];
+
+for (let i = 120; i > 0; i--) {
+  const at = Date.now() - i * 1000;
+  // 造一段「有起伏」的历史，避免打开就是一条直线
+  const wave = 0.5 + 0.5 * Math.sin((i / 14) * Math.PI);
+  tx += Math.round(1800 + wave * 42_000 + Math.random() * 6000);
+  rx += Math.round(5200 + wave * 96_000 + Math.random() * 9000);
+  ring.push({ at_ms: at, tx_bytes: tx, rx_bytes: rx });
+}
+
+const topology: TopologyView = {
+  id: 'inst-home',
+  diff: {
+    upserts: [],
+    removed: [],
+    online: 3,
+    p2p: 2,
+    relay: 1,
+    unknown: 0,
+  },
+  peers: [
+    {
+      key: 'id:1868564956',
+      hostname: 'office-nas',
+      ipv4: '10.126.126.2',
+      cost: 'p2p',
+      latency_ms: 3.4,
+      tunnel_proto: 'udp',
+    },
+    {
+      key: 'id:390879727',
+      hostname: 'macbook',
+      ipv4: '10.126.126.3',
+      cost: 'p2p',
+      latency_ms: 11.8,
+      tunnel_proto: 'udp',
+    },
+    {
+      key: 'id:771002311',
+      hostname: 'aws-relay',
+      ipv4: '10.126.126.9',
+      cost: 'relay',
+      latency_ms: 58.2,
+      tunnel_proto: 'tcp',
+    },
+  ],
+};
+
+const node: NodeInfo = {
+  hostname: 'bintier-home',
+  ipv4: '10.126.126.10',
+  ipv4_cidr: '10.126.126.10/24',
+  peer_id: '1114963682',
+  version: '2.6.4-8428a89d',
+  nat_type: 'symmetric',
+  public_ip: '223.160.115.181',
+  inst_id: '280f1f51-e2d3-43c9-9a5a-5cf5ae0626f8',
+  listeners: ['tcp://0.0.0.0:11010', 'udp://0.0.0.0:11010'],
+  proxy_cidrs: [],
+};
+
+const routes: RouteInfo[] = [
+  {
+    ipv4: '10.126.126.10/24',
+    hostname: 'bintier-home',
+    proxy_cidrs: [],
+    next_hop_ipv4: '-',
+    next_hop_hostname: 'Local',
+    cost: 'local',
+    path_len: 0,
+    path_latency_ms: 0,
+  },
+  {
+    ipv4: '10.126.126.2/24',
+    hostname: 'office-nas',
+    proxy_cidrs: [],
+    next_hop_ipv4: 'DIRECT',
+    next_hop_hostname: 'DIRECT',
+    cost: 'p2p',
+    path_len: 1,
+    path_latency_ms: 4,
+  },
+  {
+    ipv4: '10.126.126.9/24',
+    hostname: 'aws-relay',
+    proxy_cidrs: [],
+    next_hop_ipv4: '10.126.126.2',
+    next_hop_hostname: 'office-nas',
+    cost: 'relay',
+    path_len: 2,
+    path_latency_ms: 63,
+  },
+];
+
+const kernels: KernelView[] = [
+  {
+    version: '2.6.4',
+    channel: 'stable',
+    origin: 'local',
+    os: 'windows',
+    arch: 'x86_64',
+    installed_at: isoAgo(1000 * 60 * 60 * 26),
+    is_stable: true,
+    modified: false,
+    capability_count: 78,
+    capabilities: ['rpc-portal-whitelist', 'disable-env-parsing', 'config-dir'],
+    limits: ['无 UDP FEC', '无 DHCPv6'],
+    core_path: '~/.bintier/kernels/easytier-2.6.4/easytier-core.exe',
+    cli_path: '~/.bintier/kernels/easytier-2.6.4/easytier-cli.exe',
+  },
+];
+
+const logs = [
+  '[INFO] new listener added listener=tcp://0.0.0.0:11010',
+  '[INFO] new listener added listener=udp://0.0.0.0:11010',
+  '[WARN] Failed to add Easytier to firewall allowlist error=拒绝访问。(0x80070005)',
+  '[INFO] connecting to peer dst="tcp://public.easytier.cn:11010"',
+  '[INFO] peer connected peer_id=1868564956 cost=p2p',
+  '[INFO] route table updated entries=3',
+];
+
+let seq = 0;
+
+function tickOnce(): AppEvent[] {
+  const now = Date.now();
+  const wave = 0.5 + 0.5 * Math.sin((seq / 9) * Math.PI);
+  tx += Math.round(2400 + wave * 52_000 + Math.random() * 7000);
+  rx += Math.round(6800 + wave * 110_000 + Math.random() * 11_000);
+  ring.push({ at_ms: now, tx_bytes: tx, rx_bytes: rx });
+  if (ring.length > 300) ring.shift();
+
+  const prev = ring[ring.length - 2] ?? { at_ms: now - 1000, tx_bytes: tx, rx_bytes: rx };
+  const dt = Math.max(1, now - prev.at_ms) / 1000;
+
+  seq += 1;
+  const events: AppEvent[] = [
+    {
+      kind: 'metrics',
+      sample: {
+        id: 'inst-home',
+        tick: { at_ms: now, tx_bytes: tx, rx_bytes: rx },
+        rate: {
+          tx_bps: Math.round((tx - prev.tx_bytes) / dt),
+          rx_bps: Math.round((rx - prev.rx_bytes) / dt),
+        },
+        avg_latency_ms: 18.4 + Math.sin(seq / 5) * 6,
+        traffic_source: 'stats',
+      },
+    },
+  ];
+
+  // 拓扑不再每秒发：真实后端也只在 diff 非空时发，这里模拟一次抖动。
+  if (seq % 25 === 0) {
+    events.push({
+      kind: 'topology',
+      id: 'inst-home',
+      diff: {
+        upserts: [
+          {
+            key: 'id:390879727',
+            hostname: 'macbook',
+            ipv4: '10.126.126.3',
+            cost: 'p2p',
+            latency_ms: 10 + Math.random() * 6,
+            tunnel_proto: 'udp',
+          },
+        ],
+        removed: [],
+        online: 3,
+        p2p: 2,
+        relay: 1,
+        unknown: 0,
+      },
+    });
+  }
+  return events;
+}
+
+export function createMockBridge() {
+  const listeners = new Set<(e: AppEvent) => void>();
+  let timer: number | undefined;
+
+  const ensureTimer = () => {
+    if (timer !== undefined) return;
+    timer = window.setInterval(() => {
+      for (const ev of tickOnce()) {
+        for (const fn of listeners) fn(ev);
+      }
+    }, 1000);
+  };
+
+  const call = async <T,>(name: string, args?: Record<string, unknown>): Promise<T> => {
+    const id = (args?.instanceId as string | undefined) ?? 'inst-home';
+    const found = instances.find((i) => i.id === id);
+
+    switch (name) {
+      case 'system_info':
+        return {
+          app_version: '0.1.0',
+          platform: 'windows',
+          base_dir: '~/.bintier',
+          elevated: false,
+          secret_strength: 'os_protected',
+          default_kernel_version: '2.6.4',
+          recommended_kernel_version: '2.7.1',
+          kernel_download_enabled: false,
+          instance_count: instances.length,
+          running_count: instances.filter((i) => i.status.state === 'running').length,
+        } as T;
+
+      case 'listener_defaults':
+        return { tcp: 11010, udp: 11010, wg: 0, ws: false } as T;
+
+      case 'list_instances':
+        return instances.map((i) => ({ ...i })) as unknown as T;
+
+      case 'get_instance':
+        if (!found) throw { code: 'B1004', message: `实例 ${id} 不存在` };
+        return { ...found } as unknown as T;
+
+      case 'preflight_instance':
+        return { id, ok: true, issues: [] } as unknown as T;
+
+      case 'create_instance': {
+        const input = (args?.input ?? {}) as Record<string, unknown>;
+        const name = String(input.name ?? 'new-instance');
+        const created = instance({
+          id: `inst-${Date.now()}`,
+          name,
+          network_name: String(input.networkName ?? name),
+          kind: (input.kind as 'tun' | 'relay') ?? 'tun',
+          ipv4: (input.ipv4 as string | undefined) ?? '10.126.126.20',
+          dhcp: Boolean(input.dhcp),
+          peers: ((input.peers as string[] | undefined) ?? []).map((uri) => ({ uri })),
+          status: {
+            id: `inst-${Date.now()}`,
+            kernel_version: '2.6.4',
+            state: 'created',
+            rpc_unreachable: false,
+            rpc_port: 0,
+            since: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+            restart_count: 0,
+          },
+          state_label: '已创建',
+          health: 'down',
+          health_label: '未运行',
+          running: undefined,
+        });
+        instances.push(created);
+        return { ...created } as unknown as T;
+      }
+
+      case 'update_instance': {
+        if (!found) throw { code: 'B1004', message: `实例 ${id} 不存在` };
+        const patch = (args?.patch ?? {}) as Record<string, unknown>;
+        if (typeof patch.name === 'string') found.name = patch.name;
+        if (typeof patch.networkName === 'string') found.network_name = patch.networkName;
+        if (patch.kind === 'tun' || patch.kind === 'relay') found.kind = patch.kind;
+        if (typeof patch.ipv4 === 'string') found.ipv4 = patch.ipv4 || undefined;
+        if (typeof patch.dhcp === 'boolean') found.dhcp = patch.dhcp;
+        if (Array.isArray(patch.peers))
+          found.peers = (patch.peers as string[]).map((uri) => ({ uri }));
+        return { ...found } as unknown as T;
+      }
+
+      case 'remove_instance': {
+        const i = instances.findIndex((x) => x.id === id);
+        if (i < 0) throw { code: 'B1004', message: `实例 ${id} 不存在` };
+        instances.splice(i, 1);
+        return null as T;
+      }
+
+      case 'start_instance':
+      case 'stop_instance':
+      case 'restart_instance': {
+        if (!found) throw { code: 'B1004', message: `实例 ${id} 不存在` };
+        const running = name !== 'stop_instance';
+        found.status = { ...found.status, state: running ? 'running' : 'stopped' };
+        found.state_label = running ? '运行中' : '已停止';
+        found.health = running ? 'healthy' : 'down';
+        found.health_label = running ? '健康' : '未运行';
+        return { ...found } as unknown as T;
+      }
+
+      case 'instance_metrics': {
+        const samples = ring.slice(-300);
+        const last = samples[samples.length - 1];
+        const prev = samples[samples.length - 2] ?? last;
+        return {
+          id,
+          capacity: 300,
+          samples,
+          rate: {
+            tx_bps: Math.max(0, last.tx_bytes - prev.tx_bytes),
+            rx_bps: Math.max(0, last.rx_bytes - prev.rx_bytes),
+          },
+          avg_latency_ms: 18.4,
+        } as unknown as T;
+      }
+
+      case 'instance_topology':
+        return { ...topology, id } as unknown as T;
+
+      case 'instance_node':
+        return { ...node } as unknown as T;
+
+      case 'instance_routes':
+        return routes.map((r) => ({ ...r })) as unknown as T;
+
+      case 'instance_log':
+        return {
+          path: `~/.bintier/instances/${id}/logs/core.log`,
+          lines: logs,
+          truncated: false,
+        } as unknown as T;
+
+      case 'list_kernels':
+        return kernels.map((k) => ({ ...k })) as unknown as T;
+
+      case 'import_kernel': {
+        const input = (args?.input ?? {}) as Record<string, unknown>;
+        const version = String(input.version ?? '0.0.0');
+        const k = {
+          version,
+          channel: 'local',
+          origin: 'local',
+          os: 'windows',
+          arch: 'x86_64',
+          installed_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+          is_stable: false,
+          modified: false,
+          capability_count: 0,
+          capabilities: [],
+          limits: [],
+          core_path: String(input.corePath ?? ''),
+          cli_path: String(input.cliPath ?? ''),
+        } as KernelView;
+        const i = kernels.findIndex((x) => x.version === version);
+        if (i >= 0) kernels[i] = k;
+        else kernels.push(k);
+        return { ...k } as unknown as T;
+      }
+
+      case 'verify_kernel': {
+        const version = String(args?.version ?? '');
+        return {
+          version,
+          ok: true,
+          core_ok: true,
+          cli_ok: true,
+          expected_core: '',
+          actual_core: '',
+          expected_cli: '',
+          actual_cli: '',
+        } as unknown as T;
+      }
+
+      case 'probe_kernel': {
+        const version = String(args?.version ?? '2.6.4');
+        const foundK = kernels.find((k) => k.version === version) ?? kernels[0];
+        if (!foundK) throw { code: 'B1004', message: `内核 ${version} 不存在` };
+        return { ...foundK } as unknown as T;
+      }
+
+      case 'restart_elevated':
+        // 浏览器 DEMO 无 UAC：假装成功并标记已提权。
+        return null as unknown as T;
+
+      default:
+        throw { code: 'B1006', message: `未知命令 ${name}` };
+    }
+  };
+
+  return {
+    demo: true,
+    call,
+    listen: async (handler: (e: AppEvent) => void) => {
+      listeners.add(handler);
+      ensureTimer();
+      return () => {
+        listeners.delete(handler);
+        if (listeners.size === 0 && timer !== undefined) {
+          window.clearInterval(timer);
+          timer = undefined;
+        }
+      };
+    },
+  };
+}

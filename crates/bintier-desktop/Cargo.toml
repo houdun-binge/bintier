@@ -1,0 +1,21 @@
+[package]
+name = "bintier-desktop"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "BinTier 桌面端（Tauri 2 外壳，命令层在 bin-ipc）"
+
+# 独立 workspace：Tauri 官方只支持 MSVC 工具链，不能和根 workspace
+# （mingw/GNU）共用一个 lock 与 profile。根 Cargo.toml 里已 exclude 本目录。
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+bin-ipc = { path = "../bin-ipc" }
+bin-config = { path = "../bin-config" }
+bin-platform = { path = "../bin-platform" }
+bin-state = { path = "../bin-state" }
+serde_json = "1"
+tauri = { version = "2", features = [] }

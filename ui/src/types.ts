@@ -1,0 +1,444 @@
+// 与 `crates/bin-ipc/src/dto.rs` 一一对应的前端类型。
+//
+// 契约要点：
+// - **返回值**是 snake_case（Rust 序列化的原样），不要在这里改成 camelCase，
+//   否则每次后端加字段都要同步改两遍；
+// - **入参**是 camelCase（后端 `#[serde(rename_all = "camelCase")]`）；
+// - 密钥永不出现在任何 DTO 里，只有 `has_secret: boolean`。
+
+export type InstanceKind = 'tun' | 'relay';
+
+export type InstanceState =
+  | 'created'
+  | 'starting'
+  | 'running'
+  | 'stopping'
+  | 'stopped'
+  | 'faulted';
+
+export type Health = 'healthy' | 'degraded' | 'down';
+
+/** 字节数来源。非 `stats` 时曲线是估算值，UI 必须标注。 */
+export type TrafficSource = 'stats' | 'peer_fallback' | 'none';
+
+export interface ListenersSection {
+  tcp: number;
+  udp: number;
+  wg: number;
+  ws: boolean;
+}
+
+export interface PeerEntry {
+  uri: string;
+}
+
+export interface ProxyNetwork {
+  cidr: string;
+}
+
+export interface InstanceStatus {
+  id: string;
+  kernel_version: string;
+  state: InstanceState;
+  rpc_unreachable: boolean;
+  fault?: FaultCodeName;
+  pid?: number;
+  rpc_port: number;
+  since: string;
+  restart_count: number;
+}
+
+/** 与 Rust `FaultCode` 的 snake_case 变体名一致。 */
+export type FaultCodeName =
+  | 'kernel_missing'
+  | 'kernel_not_executable'
+  | 'kernel_probe_failed'
+  | 'kernel_checksum_mismatch'
+  | 'kernel_unsupported'
+  | 'launch_failed'
+  | 'port_conflict'
+  | 'crash_loop'
+  | 'subnet_conflict'
+  | 'config_invalid'
+  | 'secret_unavailable'
+  | 'rpc_unreachable'
+  | 'permission_required'
+  | 'tun_driver_missing'
+  | 'tun_name_in_use';
+
+export interface RunningView {
+  pid: number;
+  rpc_port: number;
+  log_path: string;
+  job_attached: boolean;
+}
+
+/** EasyTier `[flags]` 高级开关（对齐 BinEasyTier）。字段名 snake_case。 */
+export interface AdvancedFlags {
+  latency_first: boolean;
+  private_mode: boolean;
+  enable_encryption: boolean;
+  encryption_algorithm: string;
+  enable_kcp_proxy: boolean;
+  disable_kcp_input: boolean;
+  enable_quic_proxy: boolean;
+  disable_quic_input: boolean;
+  disable_relay_kcp: boolean;
+  disable_relay_quic: boolean;
+  enable_relay_foreign_network_kcp: boolean;
+  enable_relay_foreign_network_quic: boolean;
+  default_protocol: string;
+  p2p_only: boolean;
+  disable_p2p: boolean;
+  need_p2p: boolean;
+  lazy_p2p: boolean;
+  disable_udp_hole_punching: boolean;
+  disable_tcp_hole_punching: boolean;
+  disable_upnp: boolean;
+  disable_sym_hole_punching: boolean;
+  relay_all_peer_rpc: boolean;
+  bind_device: boolean;
+  multi_thread: boolean;
+  use_smoltcp: boolean;
+  no_tun: boolean;
+  enable_ipv6: boolean;
+  mtu: number;
+  dev_name: string;
+  enable_exit_node: boolean;
+  proxy_forward_by_system: boolean;
+  accept_dns: boolean;
+  enable_foreign_network_whitelist: boolean;
+  foreign_network_whitelist: string;
+  secure_mode_enabled: boolean;
+  local_private_key: string;
+}
+
+export function defaultAdvanced(): AdvancedFlags {
+  return {
+    latency_first: false,
+    private_mode: true,
+    enable_encryption: true,
+    encryption_algorithm: 'aes-gcm',
+    enable_kcp_proxy: false,
+    disable_kcp_input: false,
+    enable_quic_proxy: false,
+    disable_quic_input: false,
+    disable_relay_kcp: false,
+    disable_relay_quic: false,
+    enable_relay_foreign_network_kcp: false,
+    enable_relay_foreign_network_quic: false,
+    default_protocol: 'tcp',
+    p2p_only: false,
+    disable_p2p: false,
+    need_p2p: false,
+    lazy_p2p: false,
+    disable_udp_hole_punching: false,
+    disable_tcp_hole_punching: false,
+    disable_upnp: false,
+    disable_sym_hole_punching: false,
+    relay_all_peer_rpc: false,
+    bind_device: true,
+    multi_thread: true,
+    use_smoltcp: false,
+    no_tun: false,
+    enable_ipv6: true,
+    mtu: 1380,
+    dev_name: '',
+    enable_exit_node: false,
+    proxy_forward_by_system: false,
+    accept_dns: false,
+    enable_foreign_network_whitelist: false,
+    foreign_network_whitelist: '',
+    secure_mode_enabled: false,
+    local_private_key: '',
+  };
+}
+
+export interface InstanceView {
+  id: string;
+  name: string;
+  kind: InstanceKind;
+  kernel_version: string;
+  network_name: string;
+  ipv4?: string;
+  dhcp: boolean;
+  hostname: string;
+  listeners: ListenersSection;
+  peers: PeerEntry[];
+  proxy_networks: ProxyNetwork[];
+  advanced?: AdvancedFlags;
+  status: InstanceStatus;
+  state_label: string;
+  health: Health;
+  health_label: string;
+  has_secret: boolean;
+  running?: RunningView;
+  dir: string;
+  subnet_conflicts_with?: string[];
+}
+
+export type RouteCostKind = 'local' | 'p2p' | 'relay' | 'unknown';
+
+/**
+ * Rust 是 `enum RouteCost { Local, P2p, Relay, Unknown(String) }`（外部标签 + lowercase）。
+ * 单元变体序列化成**字符串**，带数据的变体才是对象 —— 这里必须写对，
+ * 写成 `{local: null}` 会让每一行都判成 unknown。
+ */
+export type RouteCost = 'local' | 'p2p' | 'relay' | { unknown: string };
+
+/** 节点角色：拓扑上区分自己 / 其他用户 / 服务器。 */
+export type PeerRole = 'self_node' | 'user' | 'server';
+
+export interface PeerSnapshot {
+  key: string;
+  hostname?: string;
+  ipv4?: string;
+  cost: RouteCost;
+  latency_ms?: number;
+  tunnel_proto?: string;
+  role?: PeerRole;
+}
+
+export interface TopologyDiff {
+  upserts: PeerSnapshot[];
+  removed: string[];
+  online: number;
+  p2p: number;
+  relay: number;
+  unknown: number;
+}
+
+export interface TopologyView {
+  id: string;
+  diff: TopologyDiff;
+  peers: PeerSnapshot[];
+}
+
+export interface MetricsTick {
+  at_ms: number;
+  tx_bytes: number;
+  rx_bytes: number;
+  latency_ms?: number;
+}
+
+export interface Rate {
+  tx_bps: number;
+  rx_bps: number;
+}
+
+export interface MetricsSample {
+  id: string;
+  tick: MetricsTick;
+  rate: Rate;
+  avg_latency_ms?: number;
+  traffic_source: TrafficSource;
+}
+
+export interface MetricsView {
+  id: string;
+  capacity: number;
+  samples: MetricsTick[];
+  rate: Rate;
+  avg_latency_ms?: number;
+  traffic_source?: TrafficSource;
+}
+
+/** 与 Rust `NatType` 一致：单元变体是字符串，`Other(String)` 是 `{ other: "..." }`。 */
+export type NatType =
+  | 'unknown'
+  | 'open_internet'
+  | 'no_pat'
+  | 'full_cone'
+  | 'restricted'
+  | 'port_restricted'
+  | 'symmetric'
+  | 'sym_udp_firewall'
+  | 'symmetric_easy_inc'
+  | 'symmetric_easy_dec'
+  | { other: string };
+
+export interface NodeInfo {
+  hostname?: string;
+  ipv4?: string;
+  ipv4_cidr?: string;
+  peer_id?: string;
+  version?: string;
+  nat_type: NatType;
+  public_ip?: string;
+  inst_id?: string;
+  listeners: string[];
+  proxy_cidrs: string[];
+}
+
+export interface RouteInfo {
+  ipv4?: string;
+  hostname?: string;
+  proxy_cidrs: string[];
+  next_hop_ipv4?: string;
+  next_hop_hostname?: string;
+  cost: RouteCost;
+  path_len: number;
+  next_hop_latency_ms?: number;
+  path_latency_ms?: number;
+}
+
+export interface LogTail {
+  path: string;
+  lines: string[];
+  truncated: boolean;
+}
+
+export interface SystemView {
+  app_version: string;
+  platform: string;
+  base_dir: string;
+  elevated: boolean;
+  secret_strength: string;
+  default_kernel_version: string;
+  recommended_kernel_version?: string;
+  kernel_download_enabled: boolean;
+  instance_count: number;
+  running_count: number;
+}
+
+export interface KernelView {
+  version: string;
+  channel: string;
+  origin: string;
+  os: string;
+  arch: string;
+  installed_at: string;
+  is_stable: boolean;
+  modified: boolean;
+  capability_count: number;
+  capabilities: string[];
+  limits: string[];
+  core_path: string;
+  cli_path: string;
+}
+
+export interface PreflightIssue {
+  code: string;
+  message: string;
+  hint: string;
+}
+
+export interface PreflightReport {
+  id: string;
+  ok: boolean;
+  issues: PreflightIssue[];
+}
+
+// -- 入参（camelCase，与 Rust `#[serde(rename_all = "camelCase")]` 对齐）------
+
+/** `create_instance` 入参。密钥明文只走这条路径，DTO 里永不回传。 */
+export interface CreateInstanceInput {
+  name: string;
+  networkName?: string;
+  secret: string;
+  kind?: InstanceKind;
+  ipv4?: string;
+  dhcp?: boolean;
+  kernelVersion?: string;
+  listeners?: ListenersSection;
+  peers?: string[];
+  proxyNetworks?: string[];
+  advanced?: AdvancedFlags;
+}
+
+/** `update_instance` 入参。全可选：不传 = 不改；`ipv4: ""` = 清空。 */
+export interface UpdateInstanceInput {
+  name?: string;
+  networkName?: string;
+  kind?: InstanceKind;
+  ipv4?: string;
+  dhcp?: boolean;
+  kernelVersion?: string;
+  listeners?: ListenersSection;
+  peers?: string[];
+  proxyNetworks?: string[];
+  advanced?: AdvancedFlags;
+  secret?: string;
+}
+
+/** `import_kernel` 入参。本地路径，暂不做文件选择器。 */
+export interface ImportKernelInput {
+  version: string;
+  corePath: string;
+  cliPath: string;
+}
+
+export interface VerifyView {
+  version: string;
+  ok: boolean;
+  core_ok: boolean;
+  cli_ok: boolean;
+  expected_core: string;
+  actual_core: string;
+  expected_cli: string;
+  actual_cli: string;
+}
+
+/** 后端 → 前端事件信封。单通道 `bintier://event`，靠 `kind` 判别。 */
+export type AppEvent =
+  | { kind: 'instance'; view: InstanceView }
+  | { kind: 'topology'; id: string; diff: TopologyDiff }
+  | { kind: 'metrics'; sample: MetricsSample }
+  | { kind: 'fault'; id: string; error: IpcError };
+
+export interface IpcError {
+  code: string;
+  message: string;
+  hint?: string;
+  detail?: string;
+}
+
+/** `RouteCost` 是外部标签枚举，取 kind 做展示。 */
+export function costKind(cost: RouteCost | undefined): RouteCostKind {
+  if (!cost) return 'unknown';
+  if (typeof cost === 'string') return cost;
+  return 'unknown';
+}
+
+export function natLabel(nat: NatType | undefined): string {
+  if (!nat) return '未知';
+  if (typeof nat === 'object') return `未识别(${nat.other})`;
+  switch (nat) {
+    case 'open_internet':
+      return '公网直连';
+    case 'no_pat':
+      return '无 NAT';
+    case 'full_cone':
+      return '全锥型';
+    case 'restricted':
+      return '受限锥型';
+    case 'port_restricted':
+      return '端口受限锥型';
+    case 'symmetric':
+      return '对称型';
+    case 'sym_udp_firewall':
+      return '对称 + UDP 防火墙';
+    case 'symmetric_easy_inc':
+      return '对称（易增量）';
+    case 'symmetric_easy_dec':
+      return '对称（易减量）';
+    default:
+      return '未知';
+  }
+}
+
+/**
+ * 硬对称 NAT：打洞成功率低，预期走中转。
+ * 只把 `symmetric` / `sym_udp_firewall` 算进来——`symmetric_easy_*` 端口可预测，
+ * EasyTier 仍能打洞，不能跟着一起标红。
+ */
+export function isSymmetricNat(nat: NatType | undefined): boolean {
+  if (!nat || typeof nat === 'object') return false;
+  return nat === 'symmetric' || nat === 'sym_udp_firewall';
+}
+
+/** 对称但「易打洞」（端口递增/递减可预测），不是告警。 */
+export function isEasySymmetricNat(nat: NatType | undefined): boolean {
+  if (!nat || typeof nat === 'object') return false;
+  return nat === 'symmetric_easy_inc' || nat === 'symmetric_easy_dec';
+}

@@ -1,0 +1,20 @@
+//! 内核版本目录：版本语义、manifest、能力探测、校验与导入。
+
+pub mod capability;
+pub mod error;
+pub mod manifest;
+pub mod store;
+pub mod version;
+
+pub use capability::Capabilities;
+pub use error::{KernelError, Result};
+pub use manifest::{
+    current_arch, current_os, dir_name_for, FileDigests, KernelManifest, Origin, MANIFEST_FILE,
+};
+pub use store::{
+    cli_file_name, core_file_name, sha256_file, KernelInstall, KernelStore, VerifyReport, CAP_FILE,
+};
+pub use version::KernelVersion;
+
+/// 出厂内置的稳定内核版本。
+pub const DEFAULT_KERNEL_VERSION: &str = bin_config::DEFAULT_KERNEL_VERSION;

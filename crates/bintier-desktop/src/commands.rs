@@ -1,0 +1,195 @@
+//! Tauri 命令层。
+//!
+//! 每个命令都是**三行以内**：取状态 → 调 `Backend` → 返回。所有判断都在
+//! `bin-ipc` 里，这里一旦出现 `if`，说明语义放错了层。
+//!
+//! 约定：
+//! - 返回值一律 `Result<T, IpcError>`，前端拿到的是 `{code, message, hint}`；
+//! - 参数用 camelCase（Tauri 2 默认把 JS 的 `instanceId` 映射到 `instance_id`）；
+//! - 不在这里 `spawn` 子进程、不在这里读磁盘。
+
+use tauri::State;
+
+use bin_config::ListenersSection;
+use bin_ipc::{
+    CreateInstanceInput, ImportKernelInput, InstanceView, IpcError, KernelView, LogTail,
+    MetricsView, NodeView, PreflightReport, RoutesView, SystemView, TopologyView,
+    UpdateInstanceInput, VerifyView,
+};
+
+use crate::AppState;
+
+/// 通用入口：`name + JSON`，与 `bin_ipc::dispatch` 完全同一张表。
+///
+/// 类型化命令是糖；这条是兜底。前端新增一个按钮时如果忘了加薄壳，
+/// 走这里也不会 404，且错误码与 CLI 一致。
+#[tauri::command]
+pub fn dispatch_cmd(
+    state: State<'_, AppState>,
+    name: String,
+    args: Option<serde_json::Value>,
+) -> Result<serde_json::Value, IpcError> {
+    bin_ipc::dispatch(&state.backend, &name, args.unwrap_or_default())
+}
+
+// -- 系统 -------------------------------------------------------------------
+
+#[tauri::command]
+pub fn system_info(state: State<'_, AppState>) -> Result<SystemView, IpcError> {
+    state.backend.system_info()
+}
+
+/// 新建实例对话框的默认值来源（前端不要硬编码 11010）。
+#[tauri::command]
+pub fn listener_defaults() -> ListenersSection {
+    bin_ipc::default_listeners()
+}
+
+// -- 实例查询 ----------------------------------------------------------------
+
+#[tauri::command]
+pub fn list_instances(state: State<'_, AppState>) -> Result<Vec<InstanceView>, IpcError> {
+    state.backend.list_instances()
+}
+
+#[tauri::command]
+pub fn get_instance(state: State<'_, AppState>, instance_id: String) -> Result<InstanceView, IpcError> {
+    state.backend.instance(&instance_id)
+}
+
+#[tauri::command]
+pub fn preflight_instance(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<PreflightReport, IpcError> {
+    state.backend.preflight(&instance_id)
+}
+
+#[tauri::command]
+pub fn instance_dir_path(state: State<'_, AppState>, instance_id: String) -> Result<String, IpcError> {
+    state.backend.instance_dir(&instance_id)
+}
+
+// -- 实例写操作 --------------------------------------------------------------
+
+#[tauri::command]
+pub fn create_instance(
+    state: State<'_, AppState>,
+    input: CreateInstanceInput,
+) -> Result<InstanceView, IpcError> {
+    state.backend.create_instance(input)
+}
+
+#[tauri::command]
+pub fn update_instance(
+    state: State<'_, AppState>,
+    instance_id: String,
+    patch: UpdateInstanceInput,
+) -> Result<InstanceView, IpcError> {
+    state.backend.update_instance(&instance_id, patch)
+}
+
+#[tauri::command]
+pub fn remove_instance(state: State<'_, AppState>, instance_id: String) -> Result<(), IpcError> {
+    state.backend.remove_instance(&instance_id)
+}
+
+#[tauri::command]
+pub fn start_instance(state: State<'_, AppState>, instance_id: String) -> Result<InstanceView, IpcError> {
+    state.backend.start_instance(&instance_id)
+}
+
+#[tauri::command]
+pub fn stop_instance(state: State<'_, AppState>, instance_id: String) -> Result<InstanceView, IpcError> {
+    state.backend.stop_instance(&instance_id)
+}
+
+#[tauri::command]
+pub fn restart_instance(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<InstanceView, IpcError> {
+    state.backend.restart_instance(&instance_id)
+}
+
+// -- 内核 -------------------------------------------------------------------
+
+#[tauri::command]
+pub fn list_kernels(state: State<'_, AppState>) -> Result<Vec<KernelView>, IpcError> {
+    state.backend.list_kernels()
+}
+
+#[tauri::command]
+pub fn probe_kernel(state: State<'_, AppState>, version: String) -> Result<Vec<String>, IpcError> {
+    state.backend.probe_kernel(&version)
+}
+
+#[tauri::command]
+pub fn import_kernel(
+    state: State<'_, AppState>,
+    input: ImportKernelInput,
+) -> Result<KernelView, IpcError> {
+    state.backend.import_kernel(input)
+}
+
+#[tauri::command]
+pub fn verify_kernel(state: State<'_, AppState>, version: String) -> Result<VerifyView, IpcError> {
+    state.backend.verify_kernel(&version)
+}
+
+// -- 观测 -------------------------------------------------------------------
+
+#[tauri::command]
+pub fn instance_metrics(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<MetricsView, IpcError> {
+    state.backend.metrics(&instance_id)
+}
+
+#[tauri::command]
+pub fn instance_topology(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<TopologyView, IpcError> {
+    state.backend.topology(&instance_id)
+}
+
+#[tauri::command]
+pub fn instance_node(state: State<'_, AppState>, instance_id: String) -> Result<NodeView, IpcError> {
+    state.backend.node(&instance_id)
+}
+
+#[tauri::command]
+pub fn instance_routes(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<RoutesView, IpcError> {
+    state.backend.routes(&instance_id)
+}
+
+#[tauri::command]
+pub fn instance_log(
+    state: State<'_, AppState>,
+    instance_id: String,
+    lines: Option<usize>,
+) -> Result<LogTail, IpcError> {
+    state.backend.log_tail(&instance_id, lines)
+}
+
+/// 以管理员身份重启 BinTier（UAC）。TUN 组网必须提权，这是给 E5001 的逃生口。
+///
+/// 成功后本进程自行退出，把位置让给新的提升实例——Job Object 会收走
+/// 未分离的内核，避免双开抢端口。
+#[tauri::command]
+pub fn restart_elevated(app: tauri::AppHandle) -> Result<(), IpcError> {
+    bin_platform::relaunch_elevated().map_err(|e| {
+        IpcError::fault(bin_state::FaultCode::PermissionRequired).with_detail(e.to_string())
+    })?;
+    // 用 Tauri 退出而不是 process::exit：后者不关窗口，任务栏会留幽灵条目。
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        app.exit(0);
+    });
+    Ok(())
+}

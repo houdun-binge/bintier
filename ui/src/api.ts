@@ -1,0 +1,120 @@
+// 与后端通信的唯一入口。
+//
+// 两种运行形态：
+// 1. **Tauri**（生产）：走 `invoke` / `listen`，不做本地 HTTP —— 从根上不存
+//    「任意网页 fetch 127.0.0.1 就能关掉你的 VPN」这个问题（方案 §7.3）。
+// 2. **浏览器**（`npm run dev` 单独看界面）：走 `mock.ts` 的内部实现，1Hz 造数据。
+//    这条路径只是为了能在没有 MSVC 的机器上把界面看出来，不模拟任何内核行为。
+
+import type {
+  AppEvent,
+  CreateInstanceInput,
+  ImportKernelInput,
+  InstanceView,
+  KernelView,
+  ListenersSection,
+  LogTail,
+  MetricsView,
+  NodeInfo,
+  PreflightReport,
+  RouteInfo,
+  SystemView,
+  TopologyView,
+  UpdateInstanceInput,
+  VerifyView,
+} from './types';
+import { createMockBridge } from './mock';
+
+export const EVENT_CHANNEL = 'bintier://event';
+
+export interface Bridge {
+  call<T>(name: string, args?: Record<string, unknown>): Promise<T>;
+  listen(handler: (event: AppEvent) => void): Promise<() => void>;
+  /** `true` 表示正在跑 mock（界面右上角会显示 DEMO 角标）。 */
+  readonly demo: boolean;
+}
+
+/** 判断是否运行在 Tauri webview 里。Tauri 2 注入 `__TAURI_INTERNALS__`。 */
+export function isTauri(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+async function makeTauriBridge(): Promise<Bridge> {
+  const [{ invoke }, { listen }] = await Promise.all([
+    import('@tauri-apps/api/core'),
+    import('@tauri-apps/api/event'),
+  ]);
+
+  return {
+    demo: false,
+    call: <T,>(name: string, args?: Record<string, unknown>) => invoke<T>(name, args),
+    listen: async (handler) => {
+      const un = await listen<AppEvent>(EVENT_CHANNEL, (e) => handler(e.payload));
+      return un;
+    },
+  };
+}
+
+let cached: Promise<Bridge> | null = null;
+
+export function getBridge(): Promise<Bridge> {
+  if (!cached) {
+    cached = isTauri() ? makeTauriBridge() : Promise.resolve(createMockBridge());
+  }
+  return cached;
+}
+
+// ---------------------------------------------------------------------------
+// 类型化的命令封装。名字必须与 `bin_ipc::COMMANDS` 完全一致 ——
+// 改错一个字母就会在运行时收到 B1006「未知命令」，而不是编译错误。
+// ---------------------------------------------------------------------------
+
+export const api = {
+  systemInfo: () => call<SystemView>('system_info'),
+  listenerDefaults: () => call<ListenersSection>('listener_defaults'),
+  listInstances: () => call<InstanceView[]>('list_instances'),
+  getInstance: (instanceId: string) => call<InstanceView>('get_instance', { instanceId }),
+  preflight: (instanceId: string) => call<PreflightReport>('preflight_instance', { instanceId }),
+  start: (instanceId: string) => call<InstanceView>('start_instance', { instanceId }),
+  stop: (instanceId: string) => call<InstanceView>('stop_instance', { instanceId }),
+  restart: (instanceId: string) => call<InstanceView>('restart_instance', { instanceId }),
+  remove: (instanceId: string) => call<null>('remove_instance', { instanceId }),
+  create: (input: CreateInstanceInput) => call<InstanceView>('create_instance', { input }),
+  update: (instanceId: string, patch: UpdateInstanceInput) =>
+    call<InstanceView>('update_instance', { instanceId, patch }),
+  metrics: (instanceId: string) => call<MetricsView>('instance_metrics', { instanceId }),
+  topology: (instanceId: string) => call<TopologyView>('instance_topology', { instanceId }),
+  node: (instanceId: string) => call<NodeInfo | null>('instance_node', { instanceId }),
+  routes: (instanceId: string) => call<RouteInfo[]>('instance_routes', { instanceId }),
+  log: (instanceId: string, lines = 200) => call<LogTail>('instance_log', { instanceId, lines }),
+  kernels: () => call<KernelView[]>('list_kernels'),
+  importKernel: (input: ImportKernelInput) => call<KernelView>('import_kernel', { input }),
+  verifyKernel: (version: string) => call<VerifyView>('verify_kernel', { version }),
+  probeKernel: (version: string) => call<KernelView>('probe_kernel', { version }),
+  /** 以管理员重启（UAC）。成功后当前进程会自行退出。 */
+  restartElevated: () => call<null>('restart_elevated'),
+};
+
+async function call<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+  const bridge = await getBridge();
+  return bridge.call<T>(name, args);
+}
+
+/** 取出结构化错误码（如 `E5001`）；非结构化错误返回 `null`。 */
+export function errorCode(e: unknown): string | null {
+  if (typeof e === 'object' && e !== null && 'code' in e) {
+    return String((e as { code: unknown }).code);
+  }
+  return null;
+}
+
+/** 统一把 `IpcError` / 网络错误转成可展示的一句话。 */
+export function errorText(e: unknown): string {
+  if (typeof e === 'object' && e !== null && 'code' in e) {
+    const err = e as { code: string; message?: string; hint?: string; detail?: string };
+    const tail = err.hint ? ` — ${err.hint}` : '';
+    return `${err.code} ${err.message ?? ''}${tail}`;
+  }
+  if (e instanceof Error) return e.message;
+  return String(e);
+}
