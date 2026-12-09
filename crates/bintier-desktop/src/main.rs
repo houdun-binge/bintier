@@ -68,6 +68,7 @@ fn main() {
             commands::instance_routes,
             commands::instance_log,
             commands::restart_elevated,
+            commands::quit_app,
         ])
         .setup(move |app| {
             // 托盘与关闭拦截：先登记意图标志，再建图标，最后挂窗口事件。
@@ -125,6 +126,7 @@ mod tests {
             "instance_routes",
             "instance_log",
             "restart_elevated",
+            "quit_app",
         ];
         for n in names {
             assert!(
