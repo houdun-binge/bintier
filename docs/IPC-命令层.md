@@ -9,7 +9,7 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
                                                     错误统一为 IpcError{code,message,hint,detail}
 ```
 
-- 名字表：`bin_ipc::COMMANDS`（24 条）
+- 名字表：`bin_ipc::COMMANDS`（25 条）
 - JSON 路由：`bin_ipc::dispatch(backend, name, args)`
 - Tauri 薄壳：`crates/bintier-desktop/src/commands.rs`（1–3 行/条，只做类型映射）
 - CLI 入口：`bintier-cli ipc call <name> '<json>'`（走 `dispatch`，与前端同一条路径）

@@ -16,18 +16,18 @@ EasyTier 2.6.4 的 Windows 桌面管理器。用图形界面替代手写 TOML �
 
 ```
 crates/
-  bin-config/     实例配置模型与 TOML 序列化（[networking] / [peers] / [flags] 等段）
+  bin-config/     实例配置模型与 TOML 序列化（[networking] / [peers] / [flags] / [secure_mode] 等段）+ 网络档案
   bin-kernel/     内核实现在地管理：导入、版本探测、校验
   bin-rpc/        EasyTier RPC 客户端（走 -r 命令行模式，兼容 2.6）
   bin-platform/   Windows 平台能力：提权检测、TUN 适配器、路径
   bin-process/    子进程托管（Job Object 绑定，防孤儿进程）
   bin-state/      运行态模型：MetricsRing 环形缓冲、PeerSnapshot 差分、FaultCode
   bin-instance/   实例生命周期管理器（CRUD / start / stop / sample / adopt）
-  bin-ipc/        IPC 命令层：24 条命令、IpcError 信封、bintier://event 事件
+  bin-ipc/        IPC 命令层：25 条命令、IpcError 信封、bintier://event 事件
   bintier-app/    CLI 入口（bintier-cli.exe）
   bintier-desktop/ Tauri 2 桌面外壳（独立 workspace，见下方说明）
-ui/               React 18 + Vite 前端（实例列表 / 拓扑 / 流量曲线 / 高级设置 / 总览页）
-docs/             方案与设计文档
+ui/               React 18 + Vite 前端（总览 / 网络侧栏 / 实例列表 / 拓扑 / 流量曲线 / 高级设置）
+docs/             设计文档（IPC 契约等）
 ```
 
 **为什么 `bintier-desktop` 单独成 workspace**：Tauri 官方仅支持 MSVC 工具链，而本机默认是 mingw(GNU)，tauri 的构建脚本在 GNU 下会以 `0xC0000005` 崩溃。所有业务逻辑都在 `bin-ipc` 里、不依赖 Tauri，因此可以普通单元测试；桌面壳只做壳。详见 `crates/bintier-desktop/README.md`。
@@ -102,7 +102,8 @@ TUN 组网需要管理员权限。未提权时启动 TUN 实例会收到 `E5001`
 
 ```bash
 cargo test --workspace --offline
-# 196 passed / 0 failed（8 个套件）
+# 213 passed / 0 failed（8 个套件：bin-config 39 / bin-ipc 72 / bin-state 26 /
+# bin-rpc 21 / bin-kernel 19 / bin-process 15 / bin-instance 14 / bin-platform 7）
 
 cd crates/bintier-desktop && ./build-msvc.sh test --offline
 # 2 passed / 0 failed（桌面壳：命令名规范 + 托盘退出标志默认值）
@@ -116,20 +117,33 @@ cd ui && npx tsc --noEmit
 
 ---
 
+## 功能一览
+
+- **总览**：状态带（运行中 / 在线节点 / 直连·中转 / 总吞吐 / 平均延迟 + 2 分钟曲线）+ 告警条 + 实例卡片网格（迷你曲线）
+- **网络侧栏**：实例按网络名分组过滤；选中网络可编辑档案（备注 + 规划网段，只存本机 `networks.bin.toml`，不进内核参数）
+- **事件流**：新建 / 启停 / 故障 / 删除留痕（落盘 `timeline.jsonl`，重启与 CLI 触发都可见）；指向已删除实例的失效记录可一键清理
+- **实例**：新建走四步向导（基础 → 网络 → 传输 → 确认），编辑为单页；启动 / 停止 / 重启 / 前台观察；`bin://` 分享串导出与粘贴导入
+- **内核**：本地导入 + 版本探测 + 校验（在线下载未做）
+- **拓扑 / 流量**：实时节点图（本机 / 其他用户 / 服务器，虚拟 IP 与延迟）；1Hz 采样曲线，标注数据来源
+- **高级设置**：传输协议、P2P、性能与系统、网络服务、安全模式 5 组，逐键映射内核 2.6.4 真实键位（含 `[secure_mode]` 段）
+- **托盘**：关窗收进托盘，组网不中断；顶栏电源按钮或托盘右键退出
+
 ## 已知限制
 
 - 仅支持 Windows（依赖 Job Object、TUN 适配器、提权 API）
 - 内核在线下载未实现，需本地导入
 - 安装包需要本机存在 NSIS 3；仓库只提供便携目录构建方式
 - 体积最小的组网（单机 loopback）未做专门优化
+- `list_networks` 只按网络名分组：同名不同密钥的实例会被并成一组（密钥是逐实例 DPAPI 引用，暂不可比较）
 
 ---
 
 ## 文档
 
+- [Gitee Wiki](https://gitee.com/Ru_Liu/bintier/wiki) —— 用户手册 / 构建指南 / 常见问题
+- `docs/IPC-命令层.md` —— 25 条命令契约、错误码空间、事件通道
 - `BinTier-产品化-方案-v3.0.md` —— 产品分期与信息架构（当前只完善 v0.1）
 - `BinTier-Next-方案-v2.0.md` —— 早期技术选型评审记录
-- `docs/` —— 设计细节
 
 ## 许可
 
