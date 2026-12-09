@@ -423,6 +423,17 @@ export interface NetworkView {
   instance_ids: string[];
   total: number;
   running: number;
+  /** 网络档案里的备注，没有档案时为空串。 */
+  note: string;
+  /** 网络档案里规划的网段，没有则为 null。 */
+  cidr: string | null;
+}
+
+/** 写网络档案。`note` 空串即清空，`cidr` 空串 / null 即清空。 */
+export interface UpsertNetworkInput {
+  name: string;
+  note: string;
+  cidr: string | null;
 }
 
 export type TimelineLevel = 'info' | 'warn' | 'error';

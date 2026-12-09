@@ -1791,6 +1791,37 @@ button.danger:hover:not(:disabled) {
   text-overflow: ellipsis;
 }
 
+/* 网络档案：规划网段做成一个薄片，备注只有一行而且会让位给筛选按钮。
+ * 备注是给人看的说明，不该因为写了长句就把「运行中 / 需处理」挤到第二行。 */
+.net-cidr {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-2);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.net-note {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 320px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+/* 「加备注 / 编辑」只在选中网络时出现。边框要比普通 ghost 明显一档：
+ * 它左边紧挨着一行灰色备注文字，没有边框会被读成备注的一部分而不是按钮。 */
+.net-edit {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-color: #2b3a4c;
+}
+
 /* -- 实例网格 ------------------------------------------------------------ */
 
 .icard-grid {

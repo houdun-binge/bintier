@@ -9,7 +9,7 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
                                                     错误统一为 IpcError{code,message,hint,detail}
 ```
 
-- 名字表：`bin_ipc::COMMANDS`（23 条）
+- 名字表：`bin_ipc::COMMANDS`（24 条）
 - JSON 路由：`bin_ipc::dispatch(backend, name, args)`
 - Tauri 薄壳：`crates/bintier-desktop/src/commands.rs`（1–3 行/条，只做类型映射）
 - CLI 入口：`bintier-cli ipc call <name> '<json>'`（走 `dispatch`，与前端同一条路径）
@@ -32,6 +32,7 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
 | `dashboard_summary` | `fast?`（只读缓存不采样） | `DashboardView` | — |
 | `listener_defaults` | — | `ListenersSection` | — |
 | `list_networks` | — | `NetworkView[]` | — |
+| `upsert_network` | `input: UpsertNetworkInput` | `NetworkView[]`（整表） | `B1005` |
 | `purge_events` | — | `PurgeEventsView` | — |
 | `list_instances` | — | `InstanceView[]` | — |
 | `get_instance` | `instanceId` | `InstanceView` | `B1004` |
@@ -99,11 +100,16 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
 
 ---
 
-### 两个后加命令的边界
+### 后加命令的边界
 
 - **`list_networks` 只按网络名分组。** EasyTier 用 `name + secret` 共同标识网络，但 secret
   在本地是逐实例的 `dpapi:inst:<id>` 引用，彼此不可比，所以同名不同密钥的两组会被并成一组。
   等 secret 有可比较的指纹（哈希前缀）再收紧口径。UI 侧只在网络数 ≥2 时显示侧栏。
+
+- **`upsert_network` 写的是档案，不是配置。** 档案（`networks.bin.toml`）只存备注与
+  规划网段，**不参与 `core.toml` 生成**，因此运行中也能改，不需要先停实例。主键是网络名：
+  改实例的网络名等于换了一个网络，旧档案留在盘上（再建同名网络时备注会回来）；
+  `list_networks` 只返回至少有一个实例的网络，所以不会在侧栏留一个点进去是空的行。
 
 - **`purge_events` 不提供「全部清空」。** 它只删 `instance_id` 指向已删除实例的事件。
   原因：卡片上的「x 分钟前停止」只有事件流这一个可信来源（`status.since` 跨进程会被填成

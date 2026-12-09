@@ -12,6 +12,7 @@ import { EventFeed } from '../components/dash/EventFeed';
 import { InstanceCard } from '../components/dash/InstanceCard';
 import { KpiStrip } from '../components/dash/KpiStrip';
 import { Sparkline } from '../components/dash/Sparkline';
+import { NetworkDialog } from '../components/NetworkDialog';
 
 const STALE_MS = 5_000;
 /** 超过这个时间没有新数据就当作「停滞」，而不是继续显示一个好看的相对时间。 */
@@ -218,6 +219,8 @@ export function DashboardView({
   /** 网络筛选：`all` 或 NetworkView.key。 */
   const [scope, setScope] = useState('all');
   const [nets, setNets] = useState<NetworkView[]>([]);
+  /** 正在编辑档案的网络；`null` = 没开弹窗。 */
+  const [editing, setEditing] = useState<NetworkView | null>(null);
 
   const rows = view?.instances ?? [];
   const totals = view?.totals;
@@ -250,6 +253,8 @@ export function DashboardView({
     () => (scope === 'all' ? null : new Set(nets.find((n) => n.key === scope)?.instance_ids ?? [])),
     [nets, scope],
   );
+  /** 当前选中的网络（`all` 时为 `null`），标题与档案都读它。 */
+  const cur = scope === 'all' ? null : (nets.find((n) => n.key === scope) ?? null);
   const visible = useMemo(
     () => (scopeIds ? rows.filter((r) => scopeIds.has(r.id)) : rows),
     [rows, scopeIds],
@@ -411,10 +416,33 @@ export function DashboardView({
           <AlertStrip alerts={alerts} />
 
           <header className="dash-head">
-            <h2>{scope === 'all' ? '实例' : nets.find((n) => n.key === scope)?.name ?? '网络'}</h2>
+            <h2>{cur?.name ?? '实例'}</h2>
             <span className="dim small">
               {sorted.length}/{visible.length}
             </span>
+            {/* 选中网络时把档案摊开：备注和规划网段属于「这个网络是什么」，
+                只在看这个网络的时候才有意义，所以不常驻在侧栏里。 */}
+            {cur && (
+              <>
+                {cur.cidr && (
+                  <span className="net-cidr mono" title="网络档案里记录的规划网段（只在本机记录）">
+                    {cur.cidr}
+                  </span>
+                )}
+                {cur.note && (
+                  <span className="net-note" title={cur.note}>
+                    {cur.note}
+                  </span>
+                )}
+                <button
+                  className="ghost small net-edit"
+                  onClick={() => setEditing(cur)}
+                  title="编辑这个网络的备注与规划网段"
+                >
+                  {cur.note || cur.cidr ? '编辑' : '加备注'}
+                </button>
+              </>
+            )}
             <div className="seg">
               <button className={filter === 'all' ? 'is-on' : ''} onClick={() => setFilter('all')}>
                 全部
@@ -470,6 +498,17 @@ export function DashboardView({
         open={eventsOpen}
         onToggle={() => setEventsOpen((v) => !v)}
       />
+
+      {editing && (
+        <NetworkDialog
+          network={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(next) => {
+            setNets(next);
+            setEditing(null);
+          }}
+        />
+      )}
     </main>
   );
 }

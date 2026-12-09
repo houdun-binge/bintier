@@ -270,6 +270,9 @@ export function createMockBridge() {
   const listeners = new Set<(e: AppEvent) => void>();
   let timer: number | undefined;
 
+  /** 网络档案只活在内存里：刷新页面等于换一台干净的机器。 */
+  const mockNetworks = new Map<string, { note: string; cidr: string | null }>();
+
   const ensureTimer = () => {
     if (timer !== undefined) return;
     timer = window.setInterval(() => {
@@ -312,13 +315,28 @@ export function createMockBridge() {
         }
         return [...groups.entries()]
           .sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([key, g]) => ({
-            key,
-            name: key || '未命名网络',
-            instance_ids: g.ids,
-            total: g.ids.length,
-            running: g.running,
-          })) as unknown as T;
+          .map(([key, g]) => {
+            const p = mockNetworks.get(key);
+            return {
+              key,
+              name: key || '未命名网络',
+              instance_ids: g.ids,
+              total: g.ids.length,
+              running: g.running,
+              note: p?.note ?? '',
+              cidr: p?.cidr ?? null,
+            };
+          }) as unknown as T;
+      }
+
+      case 'upsert_network': {
+        const input = (args?.input ?? {}) as { name?: string; note?: string; cidr?: string | null };
+        const name = (input.name ?? '').trim();
+        mockNetworks.set(name, {
+          note: (input.note ?? '').trim(),
+          cidr: (input.cidr ?? '').trim() || null,
+        });
+        return call('list_networks', args) as T;
       }
 
       case 'purge_events':

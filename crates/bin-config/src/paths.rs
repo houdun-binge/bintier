@@ -10,6 +10,8 @@ pub const BASE_DIR_NAME: &str = ".bintier";
 pub const GLOBAL_FILE: &str = "global.bin.toml";
 pub const INSTANCE_FILE: &str = "instance.bin.toml";
 pub const CORE_FILE: &str = "core.toml";
+/// 网络档案：单文件存全部网络（网络名不能当路径分量，见 [`BinPaths::safe_id`]）。
+pub const NETWORKS_FILE: &str = "networks.bin.toml";
 
 #[derive(Debug, Clone)]
 pub struct BinPaths {
@@ -38,6 +40,14 @@ impl BinPaths {
 
     pub fn instances_dir(&self) -> PathBuf {
         self.base.join("instances")
+    }
+
+    /// 网络档案文件。
+    ///
+    /// 不做成 `networks/<name>.toml`：网络名允许中文和空格，直接当路径分量既会
+    /// 撞上 `safe_id` 的限制，又要处理大小写不敏感文件系统的合并问题。单文件更省事。
+    pub fn networks_file(&self) -> PathBuf {
+        self.base.join(NETWORKS_FILE)
     }
 
     /// 实例目录：`instances/<id>/`。
@@ -141,6 +151,7 @@ mod tests {
         assert!(p.instance_config("abc").ends_with("instances/abc/instance.bin.toml"));
         assert!(p.core_toml("abc").ends_with("instances/abc/core.toml"));
         assert!(p.ports_file().ends_with("runtime/ports.json"));
+        assert!(p.networks_file().ends_with("networks.bin.toml"));
     }
 
     #[test]

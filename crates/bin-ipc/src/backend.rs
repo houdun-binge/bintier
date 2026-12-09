@@ -28,7 +28,7 @@ use crate::dto::{
     CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals, DashboardView,
     ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NetworkView,
     NodeView, PreflightIssue, PreflightReport, PurgeEventsView, RoutesView, RunningView, SystemView,
-    TimelineEntry, TopologyView, UpdateInstanceInput, VerifyView,
+    TimelineEntry, TopologyView, UpdateInstanceInput, UpsertNetworkInput, VerifyView,
 };
 use crate::error::{code, IpcError};
 use crate::events::AppEvent;
@@ -691,39 +691,28 @@ impl Backend {
     /// 注释，等 secret 有可比较的指纹再收紧。
     pub fn networks(&self) -> Result<Vec<NetworkView>, IpcError> {
         let inner = self.lock();
-        let all = inner.mgr.list().map_err(IpcError::from)?;
+        networks_of(&inner)
+    }
 
-        // key → [(实例名, id, 是否运行)]，BTreeMap 让输出按网络名稳定排序。
-        let mut groups: BTreeMap<String, Vec<(String, String, bool)>> = BTreeMap::new();
-        for cfg in all {
-            let running = inner
-                .mgr
-                .status(&cfg.id)
-                .map(|s| s.state == InstanceState::Running)
-                .unwrap_or(false);
-            groups
-                .entry(cfg.network.name.trim().to_string())
-                .or_default()
-                .push((cfg.name.clone(), cfg.id.clone(), running));
+    /// 写一条网络档案，返回**刷新后的整个网络列表**。
+    ///
+    /// 返回整表而不是单条：档案只影响一个网络的备注/网段，但前端拿到整表就能
+    /// 直接替换，不用自己做「合并一条到列表里」这种容易错的事。
+    pub fn upsert_network(&self, input: UpsertNetworkInput) -> Result<Vec<NetworkView>, IpcError> {
+        let inner = self.lock();
+        let name = input.name.trim();
+        if name.is_empty() {
+            return Err(IpcError::bad_input(
+                "网络名不能为空",
+                "网络名要和实例里的「网络名」完全一致",
+            ));
         }
-
-        Ok(groups
-            .into_iter()
-            .map(|(key, mut items)| {
-                items.sort_by(|a, b| a.0.cmp(&b.0));
-                NetworkView {
-                    name: if key.is_empty() {
-                        "未命名网络".to_string()
-                    } else {
-                        key.clone()
-                    },
-                    instance_ids: items.iter().map(|(_, id, _)| id.clone()).collect(),
-                    total: items.len(),
-                    running: items.iter().filter(|(_, _, r)| *r).count(),
-                    key,
-                }
-            })
-            .collect())
+        inner
+            .mgr
+            .store()
+            .upsert_network(name, &input.note, input.cidr.as_deref())
+            .map_err(network_input_error)?;
+        networks_of(&inner)
     }
 
     pub fn log_tail(&self, id: &str, lines: Option<usize>) -> Result<LogTail, IpcError> {
@@ -1213,6 +1202,77 @@ fn totals_of(rows: &[DashboardInstance]) -> DashboardTotals {
         None
     };
     t
+}
+
+/// 按网络名把实例分组，并把网络档案上的备注/网段贴上去。
+///
+/// 只返回**至少有一个实例**的网络：档案是一条挂在名字上的记录，实例全删光后
+/// 它还在盘上（再建同名网络时备注能回来），但没必要在侧栏留一个点进去是空的行。
+fn networks_of(inner: &Inner) -> Result<Vec<NetworkView>, IpcError> {
+    let all = inner.mgr.list().map_err(IpcError::from)?;
+
+    // 档案读失败不该让整个侧栏消失：缺备注是小事，少一列网络是大事。
+    let profiles = inner.mgr.store().networks().unwrap_or_default();
+
+    // key → [(实例名, id, 是否运行)]，BTreeMap 让输出按网络名稳定排序。
+    let mut groups: BTreeMap<String, Vec<(String, String, bool)>> = BTreeMap::new();
+    for cfg in all {
+        let running = inner
+            .mgr
+            .status(&cfg.id)
+            .map(|s| s.state == InstanceState::Running)
+            .unwrap_or(false);
+        groups
+            .entry(cfg.network.name.trim().to_string())
+            .or_default()
+            .push((cfg.name.clone(), cfg.id.clone(), running));
+    }
+
+    Ok(groups
+        .into_iter()
+        .map(|(key, mut items)| {
+            items.sort_by(|a, b| a.0.cmp(&b.0));
+            let profile = profiles.iter().find(|p| p.name == key);
+            NetworkView {
+                name: if key.is_empty() {
+                    "未命名网络".to_string()
+                } else {
+                    key.clone()
+                },
+                instance_ids: items.iter().map(|(_, id, _)| id.clone()).collect(),
+                total: items.len(),
+                running: items.iter().filter(|(_, _, r)| *r).count(),
+                note: profile.map(|p| p.note.clone()).unwrap_or_default(),
+                cidr: profile.and_then(|p| p.cidr.clone()),
+                key,
+            }
+        })
+        .collect())
+}
+
+/// 档案校验错误 → 给人看的一句话。
+///
+/// `ConfigError` 的 reason 是英文（库层不该出现中文），直接透给界面等于让用户读日志。
+/// 这里按字段翻成人话；字段名来自 `bin_config::network` 的校验点。
+fn network_input_error(e: bin_config::ConfigError) -> IpcError {
+    match e {
+        bin_config::ConfigError::Validation { field, .. } => {
+            let (message, hint) = match field {
+                "network.name" => (
+                    "网络名不能为空、不能带首尾空格或换行，最长 64 个字符",
+                    "网络名要与实例里的「网络名」完全一致",
+                ),
+                "network.cidr" => (
+                    "网段格式不对，要写成网络地址，例如 10.126.126.0/24",
+                    "主机位必须为 0；不确定就留空",
+                ),
+                "network.note" => ("备注最多 200 字", "删掉一些再保存"),
+                _ => ("网络档案不合法", "检查备注与网段后重试"),
+            };
+            IpcError::bad_input(message, hint)
+        }
+        other => IpcError::from(other),
+    }
 }
 
 fn kernel_view(paths: &BinPaths, m: &bin_kernel::KernelManifest) -> KernelView {
@@ -1895,6 +1955,78 @@ mod tests {
 
         let lab = nets.iter().find(|n| n.key == "lab").unwrap();
         assert_eq!(lab.total, 1);
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn network_profile_attaches_to_group_by_name() {
+        let (b, base) = backend();
+        let mut a = input("alpha");
+        a.network_name = Some("prod".into());
+        let mut d = input("gamma");
+        d.network_name = Some("lab".into());
+        b.create_instance(a).unwrap();
+        b.create_instance(d).unwrap();
+
+        let nets = b
+            .upsert_network(UpsertNetworkInput {
+                name: "prod".into(),
+                note: "线上：上海 + 广州".into(),
+                cidr: Some(" 10.126.126.0/24 ".into()),
+            })
+            .unwrap();
+
+        let prod = nets.iter().find(|n| n.key == "prod").unwrap();
+        assert_eq!(prod.note, "线上：上海 + 广州");
+        assert_eq!(prod.cidr.as_deref(), Some("10.126.126.0/24"), "空白要被裁掉");
+
+        // 没档案的网络只有空字段，不是整条 NaN 或者缺键。
+        let lab = nets.iter().find(|n| n.key == "lab").unwrap();
+        assert_eq!(lab.note, "");
+        assert_eq!(lab.cidr, None);
+
+        // 清空备注/网段：传空串就是删掉，不需要第二条命令。
+        let cleared = b
+            .upsert_network(UpsertNetworkInput {
+                name: "prod".into(),
+                note: String::new(),
+                cidr: Some(String::new()),
+            })
+            .unwrap();
+        let prod = cleared.iter().find(|n| n.key == "prod").unwrap();
+        assert_eq!(prod.note, "");
+        assert_eq!(prod.cidr, None);
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn bad_network_profile_is_bad_input_with_chinese_message() {
+        let (b, base) = backend();
+        let mut a = input("alpha");
+        a.network_name = Some("prod".into());
+        b.create_instance(a).unwrap();
+
+        // 主机位非 0 是最常见的笔误：用户把某台机器的 IP 抄进「网段」。
+        let e = b
+            .upsert_network(UpsertNetworkInput {
+                name: "prod".into(),
+                note: String::new(),
+                cidr: Some("10.126.126.10/24".into()),
+            })
+            .unwrap_err();
+        assert_eq!(e.code, code::BAD_INPUT);
+        assert!(e.message.contains("网段"), "{}", e.message);
+
+        let e = b
+            .upsert_network(UpsertNetworkInput {
+                name: "  ".into(),
+                note: String::new(),
+                cidr: None,
+            })
+            .unwrap_err();
+        assert_eq!(e.code, code::BAD_INPUT);
 
         let _ = std::fs::remove_dir_all(base);
     }

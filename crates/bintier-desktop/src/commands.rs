@@ -14,7 +14,7 @@ use bin_config::ListenersSection;
 use bin_ipc::{
     CreateInstanceInput, DashboardView, ImportKernelInput, InstanceView, IpcError, KernelView,
     LogTail, MetricsView, NetworkView, NodeView, PreflightReport, PurgeEventsView, RoutesView,
-    SystemView, TopologyView, UpdateInstanceInput, VerifyView,
+    SystemView, TopologyView, UpdateInstanceInput, UpsertNetworkInput, VerifyView,
 };
 
 use crate::AppState;
@@ -71,6 +71,15 @@ pub fn list_networks(state: State<'_, AppState>) -> Result<Vec<NetworkView>, Ipc
 #[tauri::command]
 pub fn purge_events(state: State<'_, AppState>) -> Result<PurgeEventsView, IpcError> {
     state.backend.purge_events()
+}
+
+/// 写一条网络档案（备注 / 网段），返回刷新后的整张网络列表。
+#[tauri::command]
+pub fn upsert_network(
+    state: State<'_, AppState>,
+    input: UpsertNetworkInput,
+) -> Result<Vec<NetworkView>, IpcError> {
+    state.backend.upsert_network(input)
 }
 
 #[tauri::command]

@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::error::{ConfigError, Result};
+use crate::network::{normalize_cidr, NetworkBook, NetworkProfile, NETWORK_SCHEMA_VERSION};
 use crate::paths::{BinPaths, INSTANCE_FILE};
 use crate::render::build_core_toml;
 use crate::schema::{GlobalConfig, InstanceConfig};
@@ -132,6 +133,72 @@ impl ConfigStore {
             )));
         }
         std::fs::remove_dir_all(&dir).map_err(|e| ConfigError::io(&dir, e))
+    }
+
+    // -- 网络档案 -----------------------------------------------------------
+
+    /// 读全部网络档案。文件不存在返回空表（**不创建文件**：读操作不该有副作用）。
+    pub fn networks(&self) -> Result<Vec<NetworkProfile>> {
+        let path = self.paths.networks_file();
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let book: NetworkBook = toml::from_str(&read_to_string(&path)?)
+            .map_err(|source| ConfigError::Parse { path, source })?;
+        book.validate()?;
+        Ok(book.networks)
+    }
+
+    /// 按名字取一条档案。
+    pub fn network(&self, name: &str) -> Result<Option<NetworkProfile>> {
+        Ok(self.networks()?.into_iter().find(|p| p.name == name))
+    }
+
+    /// 新建或更新一条档案。
+    ///
+    /// `note` 传空串 = 清空备注；`cidr` 传 `None` / 空串 = 清空网段。
+    /// `created_at` 保留首次写入的时间，只有 `updated_at` 会变。
+    /// 档案落在**网络名**上，因此改实例的网络名等于换了一个网络，旧档案会留下来
+    /// （实例删空后再建同名网络，备注就还在 —— 这是刻意的）。
+    pub fn upsert_network(
+        &self,
+        name: &str,
+        note: &str,
+        cidr: Option<&str>,
+    ) -> Result<NetworkProfile> {
+        self.paths.ensure_layout()?;
+        let cidr = match cidr {
+            Some(c) => normalize_cidr(c)?,
+            None => None,
+        };
+
+        let mut book = NetworkBook {
+            schema_version: NETWORK_SCHEMA_VERSION,
+            networks: self.networks()?,
+        };
+
+        let now = now_iso8601();
+        let profile = match book.networks.iter_mut().find(|p| p.name == name.trim()) {
+            Some(existing) => {
+                existing.note = note.trim().to_string();
+                existing.cidr = cidr;
+                existing.updated_at = now;
+                existing.clone()
+            }
+            None => {
+                let mut p = NetworkProfile::new(name);
+                p.note = note.trim().to_string();
+                p.cidr = cidr;
+                book.networks.push(p.clone());
+                p
+            }
+        };
+        profile.validate()?;
+
+        book.networks.sort_by(|a, b| a.name.cmp(&b.name));
+        let body = toml::to_string_pretty(&book)?;
+        atomic_write(&self.paths.networks_file(), &body)?;
+        Ok(profile)
     }
 
     // -- core.toml（生成物） -------------------------------------------------
@@ -286,6 +353,51 @@ mod tests {
     fn delete_refuses_foreign_dir() {
         let (s, base) = store();
         assert!(s.delete_instance("nope").is_err());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn networks_are_empty_until_written() {
+        let (s, base) = store();
+        // 读不能建文件：否则「第一次打开总览」就会在用户目录里留一个空账本。
+        assert_eq!(s.networks().unwrap().len(), 0);
+        assert!(!s.paths().networks_file().exists());
+
+        let p = s.upsert_network("home-lan", "家里两台机器", Some("10.126.126.0/24")).unwrap();
+        assert_eq!(p.name, "home-lan");
+        assert!(s.paths().networks_file().exists());
+
+        let back = s.network("home-lan").unwrap().unwrap();
+        assert_eq!(back.note, "家里两台机器");
+        assert_eq!(back.cidr.as_deref(), Some("10.126.126.0/24"));
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn upsert_keeps_created_at_and_can_clear_fields() {
+        let (s, base) = store();
+        let first = s.upsert_network("n", "旧备注", Some("10.0.0.0/8")).unwrap();
+        let again = s.upsert_network("n", "  ", None).unwrap();
+
+        assert_eq!(again.note, "", "空白备注等于清空");
+        assert_eq!(again.cidr, None);
+        assert_eq!(again.created_at, first.created_at, "created_at 不该被覆盖");
+        assert_eq!(s.networks().unwrap().len(), 1, "同名只 update，不新增");
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn upsert_rejects_bad_cidr_without_touching_file() {
+        let (s, base) = store();
+        s.upsert_network("n", "ok", Some("10.0.0.0/8")).unwrap();
+        let before = std::fs::read_to_string(s.paths().networks_file()).unwrap();
+
+        assert!(s.upsert_network("n", "改了", Some("10.0.0.9/8")).is_err());
+        let after = std::fs::read_to_string(s.paths().networks_file()).unwrap();
+        assert_eq!(before, after, "校验失败不能落半截");
+
         let _ = std::fs::remove_dir_all(base);
     }
 }

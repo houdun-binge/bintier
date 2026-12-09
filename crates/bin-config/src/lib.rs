@@ -6,6 +6,7 @@
 //! - `rpc_portal` 不写进 `core.toml`，只走命令行 `-r`（2.6.x 忽略该字段）。
 
 pub mod error;
+pub mod network;
 pub mod paths;
 pub mod render;
 pub mod schema;
@@ -14,6 +15,10 @@ pub mod store;
 pub mod time;
 
 pub use error::{ConfigError, Result};
+pub use network::{
+    normalize_cidr, parse_cidr, validate_cidr, NetworkBook, NetworkProfile, NETWORK_SCHEMA_VERSION,
+    NOTE_MAX_CHARS,
+};
 pub use paths::BinPaths;
 pub use render::{build_core_toml, CoreDoc};
 pub use schema::{

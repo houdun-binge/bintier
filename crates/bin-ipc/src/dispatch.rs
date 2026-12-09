@@ -30,6 +30,7 @@ pub const COMMANDS: &[&str] = &[
     "dashboard_summary",
     "purge_events",
     "list_networks",
+    "upsert_network",
     "listener_defaults",
     "list_instances",
     "get_instance",
@@ -65,6 +66,7 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
         "listener_defaults" => out(crate::backend::default_listeners()),
         "purge_events" => out(backend.purge_events()?),
         "list_networks" => out(backend.networks()?),
+        "upsert_network" => out(backend.upsert_network(req(&args, "input")?)?),
 
         // -- 实例查询 -----------------------------------------------------
         "list_instances" => out(backend.list_instances()?),

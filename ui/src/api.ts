@@ -24,6 +24,7 @@ import type {
   SystemView,
   TopologyView,
   UpdateInstanceInput,
+  UpsertNetworkInput,
   VerifyView,
 } from './types';
 import { createMockBridge } from './mock';
@@ -79,6 +80,9 @@ export const api = {
   listenerDefaults: () => call<ListenersSection>('listener_defaults'),
   /** 按网络名聚合，供总览左侧网络栏使用。 */
   networks: () => call<NetworkView[]>('list_networks'),
+  /** 写网络档案（备注/网段），返回刷新后的整张网络列表。 */
+  upsertNetwork: (input: UpsertNetworkInput) =>
+    call<NetworkView[]>('upsert_network', { input }),
   /** 清掉指向已删除实例的事件；活实例的历史不动。 */
   purgeEvents: () => call<PurgeEventsView>('purge_events'),
   listInstances: () => call<InstanceView[]>('list_instances'),
