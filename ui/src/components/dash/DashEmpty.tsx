@@ -40,8 +40,7 @@ export function DashEmpty({ system, onOpenKernel, onCreate }: Props) {
     <section className="dash-empty panel">
       <h1>把不同地方的设备接进同一个网络</h1>
       <p className="dim">
-        三步就能组网。内核不随安装包分发，第一步先把它导进来（推荐 EasyTier{' '}
-        {system?.default_kernel_version ?? '2.6.4'}）。
+        三步就能组网。内核不随安装包分发，第一步先把它导进来。
       </p>
 
       <ol className="steps">
