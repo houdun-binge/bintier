@@ -1312,3 +1312,344 @@ button.danger:hover:not(:disabled) {
     display: none;
   }
 }
+
+/* -- 总览（仪表盘） --------------------------------------------------------
+ *
+ * 信息密度优先：KPI 一行 5 卡、告警一条一色、卡片自适应两列起。
+ * 数字全部等宽 + tabular-nums —— 每 2s 刷新的数字用比例字体会左右抖。
+ */
+
+.flex-1 {
+  flex: 1;
+}
+
+.seg-view {
+  gap: 4px;
+}
+
+.seg-view button {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.seg-view button.is-on {
+  color: #d6e7ff;
+}
+
+.dash {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 8px;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+}
+
+.kpi.is-clickable {
+  cursor: pointer;
+}
+
+.kpi.is-clickable:hover {
+  border-color: #2a3a4d;
+}
+
+.kpi.is-on {
+  border-color: rgba(75, 163, 255, 0.55);
+  background: rgba(75, 163, 255, 0.1);
+}
+
+.kpi-label {
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 0.2px;
+}
+
+.kpi-value {
+  font-size: 20px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-value em {
+  font-size: 11px;
+  font-style: normal;
+  color: var(--text-dim);
+  margin-left: 4px;
+}
+
+.kpi-p2p .kpi-value {
+  color: var(--p2p);
+}
+
+/* -- 告警 ---------------------------------------------------------------- */
+
+.alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-size: 12px;
+}
+
+.alert-error {
+  border-color: rgba(255, 107, 107, 0.42);
+  background: rgba(255, 107, 107, 0.08);
+}
+
+.alert-warn {
+  border-color: rgba(240, 180, 41, 0.34);
+  background: rgba(240, 180, 41, 0.07);
+}
+
+.alert-more {
+  color: var(--text-dim);
+  border-style: dashed;
+  background: transparent;
+}
+
+.alert-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* -- 全局吞吐 ------------------------------------------------------------ */
+
+.dash-trend {
+  padding-bottom: 4px;
+}
+
+.dash-trend .spark {
+  display: block;
+  width: 100%;
+  padding: 8px 12px 0;
+}
+
+/* -- 实例网格 ------------------------------------------------------------ */
+
+.dash-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+.dash-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.icard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 10px;
+}
+
+.icard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  cursor: pointer;
+  outline: none;
+}
+
+.icard:hover {
+  border-color: #2a3a4d;
+}
+
+.icard:focus-visible {
+  border-color: rgba(75, 163, 255, 0.55);
+}
+
+.icard.is-idle {
+  background: #10161e;
+}
+
+.icard.is-stale {
+  border-color: rgba(240, 180, 41, 0.42);
+}
+
+.icard-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.icard-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.icard-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text);
+}
+
+.icard-chart {
+  min-height: 34px;
+}
+
+.icard-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.icard-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* -- 迷你曲线（纯 SVG，不新建 uPlot 实例）-------------------------------- */
+
+.spark {
+  display: block;
+  width: 100%;
+}
+
+.spark-tx,
+.spark-rx {
+  fill: none;
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.spark-tx {
+  stroke: var(--accent-tx);
+}
+
+.spark-rx {
+  stroke: var(--accent-rx);
+}
+
+.spark-empty {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-dim);
+  border-bottom: 1px dashed var(--grid);
+}
+
+/* -- 空态引导 ------------------------------------------------------------ */
+
+.dash-empty {
+  padding: 28px 24px;
+  max-width: 720px;
+}
+
+.dash-empty h1 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.steps {
+  list-style: none;
+  margin: 18px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.step.is-done {
+  border-color: rgba(61, 220, 151, 0.34);
+}
+
+.step-no {
+  flex: 0 0 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-family: var(--mono);
+  border: 1px solid var(--line);
+  color: var(--text-dim);
+}
+
+.step.is-done .step-no {
+  border-color: rgba(61, 220, 151, 0.55);
+  color: var(--p2p);
+}
+
+.step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.step-body b {
+  font-weight: 500;
+}
+
+.step-body .dim {
+  font-size: 11px;
+}
+
+@media (max-width: 1180px) {
+  .kpi-row {
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  }
+}

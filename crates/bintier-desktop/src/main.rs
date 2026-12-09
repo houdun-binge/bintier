@@ -46,6 +46,7 @@ fn main() {
             commands::dispatch_cmd,
             commands::system_info,
             commands::listener_defaults,
+            commands::dashboard_summary,
             commands::list_instances,
             commands::get_instance,
             commands::preflight_instance,
@@ -93,6 +94,7 @@ mod tests {
         let names = [
             "system_info",
             "listener_defaults",
+            "dashboard_summary",
             "list_instances",
             "get_instance",
             "preflight_instance",

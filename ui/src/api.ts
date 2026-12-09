@@ -9,6 +9,7 @@
 import type {
   AppEvent,
   CreateInstanceInput,
+  DashboardView,
   ImportKernelInput,
   InstanceView,
   KernelView,
@@ -71,6 +72,8 @@ export function getBridge(): Promise<Bridge> {
 
 export const api = {
   systemInfo: () => call<SystemView>('system_info'),
+  /** 总览聚合。`fast` 只读缓存不采样，用于首屏。 */
+  dashboard: (fast = false) => call<DashboardView>('dashboard_summary', { fast }),
   listenerDefaults: () => call<ListenersSection>('listener_defaults'),
   listInstances: () => call<InstanceView[]>('list_instances'),
   getInstance: (instanceId: string) => call<InstanceView>('get_instance', { instanceId }),
