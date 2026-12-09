@@ -140,7 +140,7 @@ cd ui && npx tsc --noEmit
 
 ## 文档
 
-- [Gitee Wiki](https://gitee.com/Ru_Liu/bintier/wiki) —— 用户手册 / 构建指南 / 常见问题
+- [Wiki](https://github.com/houdun-binge/bintier/wiki) —— 用户手册 / 构建指南 / 常见问题
 - `docs/IPC-命令层.md` —— 25 条命令契约、错误码空间、事件通道
 - `BinTier-产品化-方案-v3.0.md` —— 产品分期与信息架构（当前只完善 v0.1）
 - `BinTier-Next-方案-v2.0.md` —— 早期技术选型评审记录
