@@ -27,10 +27,63 @@
 
   --mono: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
   --radius: 12px;
+
+  /* 告诉 WebView 这是深色界面：原生控件（复选框、日期选择器）和滚动条底色
+   * 都会跟着变深，不会在深色面板里闪一块白。 */
+  color-scheme: dark;
+  accent-color: var(--accent);
 }
 
 * {
   box-sizing: border-box;
+}
+
+/* 深色面板上，Chromium 默认给的是浅色宽滚动条 + 上下箭头按钮，像在深色卡片边上
+ * 贴了一条胶带。统一改成 10px 无箭头、半透明圆头，靠 border+padding-box 把滑块
+ * 收到 6px 视觉宽度，轨道透明——滚动条只在需要时"浮"在内容边缘，不额外占视线。 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(230, 237, 243, 0.16);
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(230, 237, 243, 0.28);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: rgba(230, 237, 243, 0.34);
+  background-clip: padding-box;
+}
+
+/* 箭头按钮在 Chromium 里一旦被 styling 就会留下两个小方块，直接压掉 */
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 非 Chromium（只有 npm run dev 用 Firefox 看界面时）退化成系统细条 */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(230, 237, 243, 0.18) transparent;
+  }
 }
 
 html,
@@ -1733,6 +1786,25 @@ button.danger:hover:not(:disabled) {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.2px;
+}
+
+/* 筛选分段控件在标题栏里按内容宽度排，不参与伸缩：`.seg button { flex: 1 }` 的
+ * 0 基准宽度会让「运行中」被压成两行（实测 51x43，「中」单独掉到第二行）。
+ * 空间不够时该让右边的提示语缩，而不是让按钮换行。 */
+.dash-head .seg {
+  flex: 0 0 auto;
+}
+
+.dash-head .seg button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.dash-head > .dim.small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* -- 实例网格 ------------------------------------------------------------ */
