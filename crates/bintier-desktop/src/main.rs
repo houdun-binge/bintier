@@ -1,6 +1,6 @@
 //! BinTier 桌面端入口。
 //!
-//! 职责只有四件：初始化 `Backend`、注册命令、启动采样线程、跑事件循环。
+//! 职责只有五件：初始化 `Backend`、注册命令、启动采样线程、建托盘、跑事件循环。
 //! 任何业务逻辑都不在这里。详见 `bin-ipc`。
 //!
 //! 通道选择（方案 §7.3）：**只走 Tauri `invoke` IPC**，不开本地 HTTP 端口。
@@ -11,6 +11,7 @@
 
 mod commands;
 mod pump;
+mod tray;
 
 use std::sync::Arc;
 
@@ -69,9 +70,12 @@ fn main() {
             commands::restart_elevated,
         ])
         .setup(move |app| {
+            // 托盘与关闭拦截：先登记意图标志，再建图标，最后挂窗口事件。
+            app.manage(tray::QuitFlag::default());
+
             let handle = app.handle().clone();
             // 采集线程失败不该拖垮 UI：只是没有实时曲线而已。
-            let collector = match pump::spawn(handle, pump_backend) {
+            let collector = match pump::spawn(handle.clone(), pump_backend) {
                 Ok(c) => Some(c),
                 Err(e) => {
                     eprintln!("采集线程启动失败：{e}");
@@ -79,6 +83,12 @@ fn main() {
                 }
             };
             app.manage(CollectorState(std::sync::Mutex::new(collector)));
+
+            // 托盘建不起来不算致命：窗口还能正常用，只是没有常驻入口。
+            if let Err(e) = tray::build(&handle) {
+                eprintln!("托盘初始化失败：{e}");
+            }
+            tray::hook_close(&handle);
             Ok(())
         })
         .run(tauri::generate_context!())

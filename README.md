@@ -86,6 +86,10 @@ cd crates/bintier-desktop
 
 TUN 组网需要管理员权限。未提权时启动 TUN 实例会收到 `E5001`，界面提供「以管理员重启」。
 
+**关闭窗口不会退出程序**：点 X 只把窗口收到托盘（实例继续运行），托盘图标左键唤回、
+右键菜单里才有「退出 BinTier」。Windows 首次运行会把新图标放进任务栏折叠区（`^`），
+需要固定的话把它拖到任务栏上。
+
 ---
 
 ## 测试
@@ -93,6 +97,9 @@ TUN 组网需要管理员权限。未提权时启动 TUN 实例会收到 `E5001`
 ```bash
 cargo test --workspace --offline
 # 196 passed / 0 failed（8 个套件）
+
+cd crates/bintier-desktop && ./build-msvc.sh test --offline
+# 2 passed / 0 failed（桌面壳：命令名规范 + 托盘退出标志默认值）
 ```
 
 前端类型检查：

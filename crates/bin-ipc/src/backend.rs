@@ -8,7 +8,6 @@
 //! 串行反而是想要的语义（同一实例的 start/stop 天然互斥）。
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
