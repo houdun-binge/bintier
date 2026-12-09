@@ -253,8 +253,12 @@ export function DashboardView({
     () => (scope === 'all' ? null : new Set(nets.find((n) => n.key === scope)?.instance_ids ?? [])),
     [nets, scope],
   );
-  /** 当前选中的网络（`all` 时为 `null`），标题与档案都读它。 */
-  const cur = scope === 'all' ? null : (nets.find((n) => n.key === scope) ?? null);
+  /** 当前网络：显式选中优先。单网络时侧栏只剩一行，但档案入口必须可见，
+      否则「加备注/编辑」永远点不到 —— 所以 fallback 到唯一的网络。 */
+  const cur = useMemo(() => {
+    if (scope !== 'all') return nets.find((n) => n.key === scope) ?? null;
+    return nets.length === 1 ? nets[0] : null;
+  }, [nets, scope]);
   const visible = useMemo(
     () => (scopeIds ? rows.filter((r) => scopeIds.has(r.id)) : rows),
     [rows, scopeIds],
@@ -308,7 +312,7 @@ export function DashboardView({
 
       {/* 滚动区只包上面两段：实例再多也让事件 ticker 钉在底部。 */}
       <div className="dash-cols">
-        {nets.length > 1 && (
+        {nets.length > 0 && (
           <aside className="net-rail" aria-label="网络筛选">
             <div className="net-rail-head">网络</div>
             <button
