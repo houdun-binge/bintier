@@ -359,19 +359,41 @@ export default function App() {
     [instances, showError],
   );
 
-  const onSaved = useCallback((saved: InstanceView) => {
-    setEditTarget(null);
-    setInstances((prev) => {
-      const i = prev.findIndex((x) => x.id === saved.id);
-      if (i < 0) return [...prev, saved];
-      const next = prev.slice();
-      next[i] = saved;
-      return next;
-    });
-    setSelectedId(saved.id);
-    setView('detail');
-    setBanner({ kind: 'info', text: `已保存 ${saved.name}` });
-  }, []);
+  const onSaved = useCallback(
+    (saved: InstanceView, opts?: { start?: boolean }) => {
+      setEditTarget(null);
+      setInstances((prev) => {
+        const i = prev.findIndex((x) => x.id === saved.id);
+        if (i < 0) return [...prev, saved];
+        const next = prev.slice();
+        next[i] = saved;
+        return next;
+      });
+      setSelectedId(saved.id);
+      setView('detail');
+
+      if (!opts?.start) {
+        setBanner({ kind: 'info', text: `已保存 ${saved.name}` });
+        return;
+      }
+      // 向导第 4 步勾了「创建后立即启动」：创建与启动是两个 IPC，
+      // 启动失败（缺内核 / 端口冲突 / 虚拟 IP 重复）不能让前面的创建白做，
+      // 所以这里各自报错，并且失败时仍停在详情页让用户补条件。
+      void (async () => {
+        try {
+          const started = await api.start(saved.id);
+          setInstances((prev) => prev.map((x) => (x.id === started.id ? started : x)));
+          setBanner({ kind: 'info', text: `已创建并启动 ${started.name}` });
+        } catch (e) {
+          setBanner({
+            kind: 'error',
+            text: `${saved.name} 已创建，但启动失败：${errorText(e)}`,
+          });
+        }
+      })();
+    },
+    [showError],
+  );
 
   const onShare = useCallback(
     (id: string) => {

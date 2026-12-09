@@ -1197,6 +1197,11 @@ button.ghost:hover:not(:disabled) {
   gap: 12px;
 }
 
+/* 独占一行的字段：落在两列栅格里时，单侧留白会被读成「这里漏了一个格子」 */
+.form-grid > .field-wide {
+  grid-column: 1 / -1;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -2124,4 +2129,104 @@ button.alert-more {
 button.alert-more:hover {
   border-color: #2a3a4d;
   color: var(--text);
+}
+
+/* ---------------------------------------------------------------------------
+   新建实例四步向导
+   步骤条做成「胶囊 + 序号」，不用竖排 timeline：四个步骤名很短，
+   竖排在 560px 宽的模态里会占掉三分之一高度。
+   --------------------------------------------------------------------------- */
+.wizard-steps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 2px 16px 14px;
+}
+
+/* 标题旁的「第 n / 4 步」：和 h2 之间留一口气，否则会读成「新建实例第 1 步」一个词 */
+.wizard-progress {
+  margin-left: 10px;
+}
+
+.wizard-steps li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.wizard-steps li button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: default;
+}
+
+.wizard-steps li button i {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  font-style: normal;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wizard-steps li button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 当前步：蓝色描边 + 实心序号，靠「亮」而不是靠加粗抢视线 */
+.wizard-steps li.is-current button {
+  background: rgba(75, 163, 255, 0.1);
+  border-color: rgba(75, 163, 255, 0.55);
+  color: var(--text);
+}
+
+.wizard-steps li.is-current button i {
+  background: var(--accent);
+  color: #08121c;
+  font-weight: 600;
+}
+
+/* 已完成的步骤可点回退；未到的步骤禁用（跳过必填项没有意义） */
+.wizard-steps li.is-done button {
+  cursor: pointer;
+}
+
+.wizard-steps li.is-done button i {
+  background: rgba(61, 220, 151, 0.16);
+  color: var(--p2p);
+}
+
+.wizard-steps li.is-done button:hover {
+  border-color: rgba(61, 220, 151, 0.4);
+  color: var(--text);
+}
+
+.wizard-review .kv {
+  margin: 0;
+}
+
+.wizard-start {
+  margin-top: 16px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }

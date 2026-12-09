@@ -17,7 +17,7 @@ interface Props {
   instance: InstanceView | null;
   onClose: () => void;
   /** 创建 / 更新成功后回调（返回值是完整的 InstanceView）。 */
-  onSaved: (view: InstanceView) => void;
+  onSaved: (view: InstanceView, opts?: { start?: boolean }) => void;
 }
 
 interface FormState {
@@ -126,10 +126,22 @@ function ShareImport({ onApply }: { onApply: (p: ReturnType<typeof decodeShare>)
   );
 }
 
+/** 四步向导的步骤名。编辑态不走向导（默认配置已经存在，逐字段改更直接）。 */
+const STEPS = ['基础', '网络', '传输', '确认'] as const;
+
+/** 与默认值不同的高级项数量——确认页用它回答「我到底改了什么」。 */
+function advancedDiffCount(a: AdvancedFlags): number {
+  const base = defaultAdvanced();
+  return (Object.keys(base) as (keyof AdvancedFlags)[]).filter((k) => a[k] !== base[k]).length;
+}
+
 /**
  * 新建 / 编辑实例。
  *
  * 关键约定：
+ * - 新建走**四步向导**：一次只看一类决策（我是谁 → 连到哪 → 怎么连 → 核对）。
+ *   初版把 14 个字段堆在一屏，用户必须先读懂 TCP/UDP/WS 才能填第一格。
+ * - 编辑仍是单页表单：改一个字段要翻四步是反人类。
  * - 密钥只进不出：编辑态留空表示「不轮换」，绝不回显；
  * - peers / 代理网段是**整体替换**（后端语义），文本框按行输入；
  * - 运行中禁止改网络标识类字段（后端会拒，这里提前禁用并提示）。
@@ -142,21 +154,24 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
   );
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [touchedName, setTouchedName] = useState(false);
+  const [touchedNet, setTouchedNet] = useState(editing);
   const [advOpen, setAdvOpen] = useState(false);
+  const [step, setStep] = useState(0);
+  const [startAfter, setStartAfter] = useState(true);
 
-  // 新建时 networkName 默认跟随 name，直到用户手动改过。
+  // 新建时 networkName 默认跟随 name；用户自己改过 networkName 就脱钩。
   useEffect(() => {
-    if (!editing && !touchedName) {
-      setForm((f) => ({ ...f, networkName: f.name }));
-    }
-  }, [form.name, editing, touchedName]);
+    if (editing || touchedNet) return;
+    setForm((f) => (f.networkName === f.name ? f : { ...f, networkName: f.name }));
+  }, [form.name, editing, touchedNet]);
 
   const nameOk = form.name.trim().length > 0;
   const secretOk = editing || form.secret.trim().length > 0;
   const canSave = nameOk && secretOk && !busy;
 
   const peersPreview = useMemo(() => parseLines(form.peers), [form.peers]);
+  const proxyPreview = useMemo(() => parseLines(form.proxyNetworks), [form.proxyNetworks]);
+  const kind = deriveKind(form);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -174,7 +189,6 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
       };
       const peers = parseLines(form.peers);
       const proxyNetworks = parseLines(form.proxyNetworks);
-      const kind = deriveKind(form);
       const advanced = form.advanced;
 
       if (editing && instance) {
@@ -206,7 +220,7 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
           proxyNetworks,
           advanced,
         };
-        onSaved(await api.create(input));
+        onSaved(await api.create(input), { start: startAfter });
       }
     } catch (e) {
       setErr(errorText(e));
@@ -215,15 +229,353 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
     }
   }
 
+  // 第 0 步没过就不放行：名称/密钥是后端必填，早卡住比提交后报 E2xxx 好。
+  const stepOk = step === 0 ? nameOk && secretOk : true;
+  const lastStep = step === STEPS.length - 1;
+
+  const fieldName = (
+    <label className="field" key="name">
+      <span>名称 *</span>
+      <input
+        value={form.name}
+        onChange={(e) => set('name', e.target.value)}
+        placeholder="home-lan"
+        autoFocus
+      />
+    </label>
+  );
+
+  const fieldNetName = (
+    <label className="field" key="netname">
+      <span>network_name</span>
+      <input
+        value={form.networkName}
+        onChange={(e) => {
+          setTouchedNet(true);
+          set('networkName', e.target.value);
+        }}
+        placeholder="默认与名称相同"
+      />
+      <span className="dim small">
+        同一网络名 + 同一密钥的节点才能互相发现；不同名就是两张网。
+      </span>
+    </label>
+  );
+
+  const fieldSecret = (
+    <label className="field field-wide" key="secret">
+      <span>密钥 {editing ? '（留空不轮换）' : '*'}</span>
+      <input
+        type="password"
+        value={form.secret}
+        onChange={(e) => set('secret', e.target.value)}
+        placeholder={editing ? '不修改' : '网络密钥'}
+        autoComplete="new-password"
+      />
+      <span className="dim small">
+        {editing ? '留空表示保持原密钥不变' : '与其它节点约定同一个字符串，长度不限'}
+      </span>
+    </label>
+  );
+
+  const fieldAddr = (
+    <label className="field" key="addr">
+      <span>虚拟地址</span>
+      <div className="seg">
+        <button
+          type="button"
+          className={form.dhcp ? 'is-on' : 'ghost'}
+          onClick={() => set('dhcp', true)}
+        >
+          自动分配（DHCP）
+        </button>
+        <button
+          type="button"
+          className={!form.dhcp ? 'is-on' : 'ghost'}
+          onClick={() => set('dhcp', false)}
+        >
+          手动指定
+        </button>
+      </div>
+      <span className="dim small">
+        {form.dhcp
+          ? '由网络内已有节点分配地址，适合第一次加入'
+          : '固定地址便于写进路由与防火墙规则'}
+      </span>
+    </label>
+  );
+
+  const fieldStaticIp = !form.dhcp && (
+    <label className="field" key="static">
+      <span>静态 IPv4</span>
+      <input
+        value={form.ipv4}
+        onChange={(e) => set('ipv4', e.target.value)}
+        placeholder="10.144.144.2（留空 = 仅中转，不建虚拟网卡）"
+        className="mono"
+      />
+    </label>
+  );
+
+  const fieldKind = (
+    <label className="field" key="kind">
+      <span>组网类型</span>
+      <div className="field-static">
+        {kind === 'tun' ? 'TUN 组网（自动）' : '仅中转（自动）'}
+        <span className="dim small">
+          {kind === 'tun'
+            ? '按虚拟地址自动选定，无需手动切换'
+            : '未分配虚拟地址时只做转发，不创建网卡'}
+        </span>
+      </div>
+    </label>
+  );
+
+  const fieldPeers = (
+    <label className="field" key="peers">
+      <span>服务器地址（每行一个）</span>
+      <textarea
+        rows={3}
+        value={form.peers}
+        onChange={(e) => set('peers', e.target.value)}
+        placeholder={'tcp://your-server.example:11010\ntcp://10.0.0.1:11010'}
+        className="mono"
+      />
+      <span className="dim small">
+        {peersPreview.length > 0
+          ? `将连接 ${peersPreview.length} 个服务器`
+          : '填 EasyTier 服务器或中转节点，可留空'}
+      </span>
+    </label>
+  );
+
+  const fieldProxy = (
+    <label className="field" key="proxy">
+      <span>代理网段（每行一个 CIDR）</span>
+      <textarea
+        rows={2}
+        value={form.proxyNetworks}
+        onChange={(e) => set('proxyNetworks', e.target.value)}
+        placeholder="192.168.1.0/24"
+        className="mono"
+      />
+    </label>
+  );
+
+  const fieldPorts = (
+    <div className="form-grid" key="ports">
+      <label className="field">
+        <span>TCP 监听</span>
+        <input value={form.tcp} onChange={(e) => set('tcp', e.target.value)} className="mono" />
+      </label>
+      <label className="field">
+        <span>UDP 监听</span>
+        <input value={form.udp} onChange={(e) => set('udp', e.target.value)} className="mono" />
+      </label>
+      <label className="field">
+        <span>WireGuard（0=关）</span>
+        <input value={form.wg} onChange={(e) => set('wg', e.target.value)} className="mono" />
+      </label>
+      <label className="field field-check">
+        <input type="checkbox" checked={form.ws} onChange={(e) => set('ws', e.target.checked)} />
+        <span>WebSocket 监听</span>
+      </label>
+    </div>
+  );
+
+  const fieldToggles = (
+    <div className="form-grid" key="toggles">
+      <label className="field field-check">
+        <input
+          type="checkbox"
+          checked={form.advanced.latency_first}
+          onChange={(e) => set('advanced', { ...form.advanced, latency_first: e.target.checked })}
+        />
+        <span>低延迟优先</span>
+      </label>
+      <label className="field field-check">
+        <input
+          type="checkbox"
+          checked={form.advanced.private_mode}
+          onChange={(e) => set('advanced', { ...form.advanced, private_mode: e.target.checked })}
+        />
+        <span>私有模式</span>
+      </label>
+    </div>
+  );
+
+  const advToggle = (
+    <div className="adv-toggle-row" key="adv">
+      <button type="button" className="ghost" onClick={() => setAdvOpen((v) => !v)}>
+        {advOpen ? '收起高级设置 ↑' : '更多高级设置 ↓'}
+      </button>
+      <span className="dim small">传输 / P2P / 性能 / 网络服务 / 安全</span>
+    </div>
+  );
+
+  /** 逐步渲染：每步只放这一类决策需要的字段。 */
+  function renderStep() {
+    if (step === 0) {
+      return (
+        <>
+          <ShareImport
+            onApply={(p) => {
+              setForm((f) => ({
+                ...f,
+                name: p.name || f.name,
+                networkName: p.network_name || p.name || f.networkName,
+                secret: p.secret ?? f.secret,
+                ipv4: p.ipv4 ?? '',
+                dhcp: p.dhcp ?? true,
+                tcp: String(p.listeners?.tcp ?? 11010),
+                udp: String(p.listeners?.udp ?? 11010),
+                wg: String(p.listeners?.wg ?? 0),
+                ws: !!p.listeners?.ws,
+                peers: (p.peers ?? []).join('\n'),
+                proxyNetworks: (p.proxy_networks ?? []).join('\n'),
+              }));
+              setTouchedNet(true);
+            }}
+          />
+          <div className="form-grid">
+            {fieldName}
+            {fieldNetName}
+            {fieldSecret}
+          </div>
+        </>
+      );
+    }
+    if (step === 1) {
+      return (
+        <>
+          <div className="form-grid">
+            {fieldAddr}
+            {fieldStaticIp}
+            {fieldKind}
+          </div>
+          {fieldPeers}
+          {fieldProxy}
+        </>
+      );
+    }
+    if (step === 2) {
+      return (
+        <>
+          {fieldPorts}
+          {fieldToggles}
+          {advToggle}
+          {advOpen && (
+            <AdvancedFields value={form.advanced} onChange={(next) => set('advanced', next)} />
+          )}
+        </>
+      );
+    }
+    return (
+      <div className="wizard-review">
+        <dl className="kv">
+          <dt>名称</dt>
+          <dd className="mono">{form.name.trim() || '—'}</dd>
+          <dt>网络名</dt>
+          <dd className="mono">{form.networkName.trim() || form.name.trim() || '—'}</dd>
+          <dt>密钥</dt>
+          <dd>{form.secret.trim() ? '已设置（不回显）' : '未设置'}</dd>
+          <dt>组网</dt>
+          <dd>
+            {kind === 'tun' ? 'TUN 组网' : '仅中转'}
+            <span className="dim small">
+              {kind === 'tun'
+                ? form.dhcp
+                  ? ' · DHCP 自动分配地址'
+                  : ` · 固定 ${form.ipv4.trim() || '未填（将退化为仅中转）'}`
+                : ' · 不创建虚拟网卡'}
+            </span>
+          </dd>
+          <dt>服务器</dt>
+          <dd className="mono">
+            {peersPreview.length > 0 ? peersPreview.join('  ') : '未填（只能等别人连进来）'}
+          </dd>
+          <dt>代理网段</dt>
+          <dd className="mono">
+            {proxyPreview.length > 0 ? proxyPreview.join('  ') : '无'}
+          </dd>
+          <dt>监听</dt>
+          <dd className="mono">
+            TCP {parsePort(form.tcp, 11010)} · UDP {parsePort(form.udp, 11010)}
+            {parsePort(form.wg, 0) > 0 ? ` · WG ${parsePort(form.wg, 0)}` : ''}
+            {form.ws ? ' · WS' : ''}
+          </dd>
+          <dt>高级</dt>
+          <dd className="dim">
+            {advancedDiffCount(form.advanced) === 0
+              ? '全部默认值'
+              : `${advancedDiffCount(form.advanced)} 项已调整（详见高级设置）`}
+          </dd>
+        </dl>
+        <label className="field field-check wizard-start">
+          <input
+            type="checkbox"
+            checked={startAfter}
+            onChange={(e) => setStartAfter(e.target.checked)}
+          />
+          <span>
+            创建后立即启动
+            <span className="dim small">
+              {' '}
+              会先跑一遍前置检查（内核 / 密钥 / 端口 / 虚拟 IP 冲突）
+            </span>
+          </span>
+        </label>
+      </div>
+    );
+  }
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div
+        // 向导要横向放四步 + 两列字段，560px 会把 textarea 和分段控件挤成两条缝。
+        className={editing ? 'modal' : 'modal modal-wide'}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !busy) onClose();
+        }}
+      >
         <header className="modal-head">
           <h2>{editing ? `编辑 ${instance!.name}` : '新建实例'}</h2>
+          {!editing && (
+            <span className="dim small wizard-progress">
+              第 {step + 1} / {STEPS.length} 步
+            </span>
+          )}
+          <div className="flex-1" />
           <button className="ghost small" onClick={onClose} disabled={busy}>
             关闭
           </button>
         </header>
+
+        {!editing && (
+          <ol className="wizard-steps">
+            {STEPS.map((label, i) => (
+              <li
+                key={label}
+                className={
+                  i === step ? 'is-current' : i < step ? 'is-done' : ''
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    // 只允许回退到已完成的步骤：跳过必填项没有意义。
+                    if (i < step) setStep(i);
+                  }}
+                  disabled={i >= step}
+                >
+                  <i>{i < step ? '✓' : i + 1}</i>
+                  <span>{label}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
 
         {running && (
           <div className="banner banner-info" style={{ margin: '0 16px' }}>
@@ -232,186 +584,27 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
         )}
 
         <div className="modal-body">
-          {!editing && (
-            <ShareImport
-              onApply={(p) => {
-                setForm((f) => ({
-                  ...f,
-                  name: p.name || f.name,
-                  networkName: p.network_name || p.name || f.networkName,
-                  secret: p.secret ?? f.secret,
-                  ipv4: p.ipv4 ?? '',
-                  dhcp: p.dhcp ?? true,
-                  tcp: String(p.listeners?.tcp ?? 11010),
-                  udp: String(p.listeners?.udp ?? 11010),
-                  wg: String(p.listeners?.wg ?? 0),
-                  ws: !!p.listeners?.ws,
-                  peers: (p.peers ?? []).join('\n'),
-                  proxyNetworks: (p.proxy_networks ?? []).join('\n'),
-                }));
-                setTouchedName(true);
-              }}
-            />
-          )}
-
-          <div className="form-grid">
-            <label className="field">
-              <span>名称 *</span>
-              <input
-                value={form.name}
-                onChange={(e) => {
-                  setTouchedName(true);
-                  set('name', e.target.value);
-                }}
-                placeholder="home-lan"
-                autoFocus
-              />
-            </label>
-
-            <label className="field">
-              <span>network_name</span>
-              <input
-                value={form.networkName}
-                onChange={(e) => {
-                  setTouchedName(true);
-                  set('networkName', e.target.value);
-                }}
-                placeholder="默认与名称相同"
-              />
-            </label>
-
-            <label className="field">
-              <span>密钥 {editing ? '（留空不轮换）' : '*'}</span>
-              <input
-                type="password"
-                value={form.secret}
-                onChange={(e) => set('secret', e.target.value)}
-                placeholder={editing ? '不修改' : '网络密钥'}
-                autoComplete="new-password"
-              />
-            </label>
-
-            <label className="field">
-              <span>虚拟地址</span>
-              <div className="seg">
-                <button
-                  type="button"
-                  className={form.dhcp ? 'is-on' : 'ghost'}
-                  onClick={() => set('dhcp', true)}
-                >
-                  自动分配（DHCP）
-                </button>
-                <button
-                  type="button"
-                  className={!form.dhcp ? 'is-on' : 'ghost'}
-                  onClick={() => set('dhcp', false)}
-                >
-                  手动指定
-                </button>
+          {editing ? (
+            <>
+              <div className="form-grid">
+                {fieldName}
+                {fieldNetName}
+                {fieldSecret}
+                {fieldAddr}
+                {fieldStaticIp}
+                {fieldKind}
               </div>
-            </label>
-
-            {!form.dhcp && (
-              <label className="field">
-                <span>静态 IPv4</span>
-                <input
-                  value={form.ipv4}
-                  onChange={(e) => set('ipv4', e.target.value)}
-                  placeholder="10.144.144.2（留空 = 仅中转，不建虚拟网卡）"
-                  className="mono"
-                />
-              </label>
-            )}
-
-            <label className="field">
-              <span>组网类型</span>
-              <div className="field-static">
-                {deriveKind(form) === 'tun' ? 'TUN 组网（自动）' : '仅中转（自动）'}
-                <span className="dim small">
-                  {deriveKind(form) === 'tun'
-                    ? '按虚拟地址自动选定，无需手动切换'
-                    : '未分配虚拟地址时只做转发，不创建网卡'}
-                </span>
-              </div>
-            </label>
-
-            <label className="field field-check">
-              <input
-                type="checkbox"
-                checked={form.advanced.latency_first}
-                onChange={(e) =>
-                  set('advanced', { ...form.advanced, latency_first: e.target.checked })
-                }
-              />
-              <span>低延迟优先</span>
-            </label>
-            <label className="field field-check">
-              <input
-                type="checkbox"
-                checked={form.advanced.private_mode}
-                onChange={(e) =>
-                  set('advanced', { ...form.advanced, private_mode: e.target.checked })
-                }
-              />
-              <span>私有模式</span>
-            </label>
-
-            <label className="field">
-              <span>TCP 监听</span>
-              <input value={form.tcp} onChange={(e) => set('tcp', e.target.value)} className="mono" />
-            </label>
-            <label className="field">
-              <span>UDP 监听</span>
-              <input value={form.udp} onChange={(e) => set('udp', e.target.value)} className="mono" />
-            </label>
-            <label className="field">
-              <span>WireGuard（0=关）</span>
-              <input value={form.wg} onChange={(e) => set('wg', e.target.value)} className="mono" />
-            </label>
-            <label className="field field-check">
-              <input type="checkbox" checked={form.ws} onChange={(e) => set('ws', e.target.checked)} />
-              <span>WebSocket 监听</span>
-            </label>
-          </div>
-
-          <label className="field">
-            <span>服务器地址（每行一个）</span>
-            <textarea
-              rows={3}
-              value={form.peers}
-              onChange={(e) => set('peers', e.target.value)}
-              placeholder={'tcp://your-server.example:11010\ntcp://10.0.0.1:11010'}
-              className="mono"
-            />
-            <span className="dim small">
-              {peersPreview.length > 0
-                ? `将连接 ${peersPreview.length} 个服务器`
-                : '填 EasyTier 服务器或中转节点，可留空'}
-            </span>
-          </label>
-
-          <label className="field">
-            <span>代理网段（每行一个 CIDR）</span>
-            <textarea
-              rows={2}
-              value={form.proxyNetworks}
-              onChange={(e) => set('proxyNetworks', e.target.value)}
-              placeholder="192.168.1.0/24"
-              className="mono"
-            />
-          </label>
-
-          <div className="adv-toggle-row">
-            <button type="button" className="ghost" onClick={() => setAdvOpen((v) => !v)}>
-              {advOpen ? '收起高级设置 ↑' : '更多高级设置 ↓'}
-            </button>
-            <span className="dim small">传输 / P2P / 性能 / 网络服务 / 安全</span>
-          </div>
-          {advOpen && (
-            <AdvancedFields
-              value={form.advanced}
-              onChange={(next) => set('advanced', next)}
-            />
+              {fieldPeers}
+              {fieldProxy}
+              {fieldPorts}
+              {fieldToggles}
+              {advToggle}
+              {advOpen && (
+                <AdvancedFields value={form.advanced} onChange={(next) => set('advanced', next)} />
+              )}
+            </>
+          ) : (
+            renderStep()
           )}
         </div>
 
@@ -421,9 +614,21 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
           <button className="ghost" onClick={onClose} disabled={busy}>
             取消
           </button>
-          <button onClick={submit} disabled={!canSave}>
-            {busy ? '保存中…' : editing ? '保存修改' : '创建'}
-          </button>
+          <div className="flex-1" />
+          {!editing && step > 0 && (
+            <button className="ghost" onClick={() => setStep(step - 1)} disabled={busy}>
+              上一步
+            </button>
+          )}
+          {editing || lastStep ? (
+            <button onClick={submit} disabled={!canSave}>
+              {busy ? '保存中…' : editing ? '保存修改' : startAfter ? '创建并启动' : '创建'}
+            </button>
+          ) : (
+            <button onClick={() => setStep(step + 1)} disabled={!stepOk || busy}>
+              下一步
+            </button>
+          )}
         </footer>
       </div>
     </div>
