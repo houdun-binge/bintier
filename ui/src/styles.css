@@ -70,17 +70,18 @@
 }
 
 /* 覆盖式：静止时滑块完全透明，鼠标进入滚动容器才浮现。
- * 这样不滚动的时候页面上没有任何「槽 / 框 / 竖条」，需要时它才出现。 */
+ * 这样不滚动的时候页面上没有任何「槽 / 框 / 竖条」，需要时它才出现。
+ * 浮现后的亮度要够用：4px 宽的条在深色底上太淡就等于没有，滚轮用户会找不到位置。 */
 :is(.dash-scroll, .events, .detail-col, .sidebar, .adv-body, textarea, .log):hover::-webkit-scrollbar-thumb {
-  background-color: rgba(230, 237, 243, 0.26);
+  background-color: rgba(230, 237, 243, 0.34);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(230, 237, 243, 0.36);
+  background-color: rgba(230, 237, 243, 0.46);
 }
 
 ::-webkit-scrollbar-thumb:active {
-  background-color: rgba(230, 237, 243, 0.5);
+  background-color: rgba(230, 237, 243, 0.58);
 }
 
 /* 箭头按钮在 Chromium 里一旦被 styling 就会留下两个小方块，直接压掉 */
