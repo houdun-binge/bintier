@@ -113,7 +113,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 13px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei',
     sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -128,7 +128,7 @@ body {
 }
 
 .small {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .pad {
@@ -185,7 +185,7 @@ body {
 }
 
 .brand-sub {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
 }
 
@@ -196,7 +196,7 @@ body {
 }
 
 .badge {
-  font-size: 11px;
+  font-size: 13px;
   padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
@@ -234,12 +234,12 @@ button.badge:hover {
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: 13px;
   cursor: pointer;
 }
 
 .stat-card b {
-  font-size: 16px;
+  font-size: 18px;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
@@ -260,7 +260,7 @@ button.badge:hover {
 .filter-input {
   flex: 1;
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   padding: 6px 8px;
   border-radius: 6px;
   border: 1px solid var(--line);
@@ -296,7 +296,7 @@ button.badge:hover {
 }
 
 .peer-sec-tag {
-  font-size: 11px;
+  font-size: 13px;
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
@@ -336,7 +336,7 @@ button.badge:hover {
 }
 
 .peer-name {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   flex: 1;
   min-width: 0;
@@ -348,7 +348,7 @@ button.badge:hover {
 .peer-meta {
   display: flex;
   gap: 10px;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
 }
 
@@ -378,7 +378,7 @@ button.badge:hover {
 .share-import-row input {
   flex: 1;
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   padding: 6px 8px;
   border-radius: 6px;
   border: 1px solid var(--line);
@@ -411,7 +411,7 @@ button.badge:hover {
 
 .adv-group-title {
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-dim);
   background: var(--panel-2);
@@ -429,7 +429,7 @@ button.badge:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -441,14 +441,14 @@ button.badge:hover {
   display: block;
   font-style: normal;
   color: var(--text-dim);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .adv-field {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .adv-field span {
@@ -458,7 +458,7 @@ button.badge:hover {
 .adv-field input,
 .adv-field select {
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   padding: 5px 8px;
   border-radius: 6px;
   border: 1px solid var(--line);
@@ -489,7 +489,7 @@ button.badge:hover {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 16px;
-  font-size: 12px;
+  font-size: 14px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -533,7 +533,7 @@ button.badge:hover {
 
 .sidebar-head h2 {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.4px;
   text-transform: uppercase;
@@ -620,7 +620,7 @@ button.badge:hover {
   display: flex;
   justify-content: space-between;
   margin-top: 8px;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .inst-actions {
@@ -632,7 +632,7 @@ button.badge:hover {
 /* -- 状态标签 ------------------------------------------------------------ */
 
 .state {
-  font-size: 11px;
+  font-size: 13px;
   padding: 1px 6px;
   border-radius: 4px;
   border: 1px solid var(--line);
@@ -664,7 +664,7 @@ button.badge:hover {
 }
 
 .tag {
-  font-size: 10px;
+  font-size: 12px;
   padding: 1px 5px;
   border-radius: 4px;
   border: 1px solid var(--line);
@@ -728,7 +728,7 @@ button.badge:hover {
 
 .panel-head h2 {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   letter-spacing: 0.4px;
   text-transform: uppercase;
@@ -749,7 +749,7 @@ button.badge:hover {
 
 .status-left h1 {
   margin: 0 0 6px;
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 650;
 }
 
@@ -758,11 +758,11 @@ button.badge:hover {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .status-right {
-  font-size: 11px;
+  font-size: 13px;
   max-width: 46%;
   text-align: right;
   word-break: break-all;
@@ -780,7 +780,7 @@ button.badge:hover {
   gap: 14px;
   align-items: center;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -832,7 +832,7 @@ button.badge:hover {
   flex-wrap: wrap;
   gap: 12px;
   padding: 6px 12px 10px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
   font-family: var(--mono);
 }
@@ -850,7 +850,7 @@ button.badge:hover {
 }
 
 .chip {
-  font-size: 11px;
+  font-size: 13px;
   padding: 2px 7px;
   border-radius: 999px;
   border: 1px solid var(--line);
@@ -958,7 +958,7 @@ button.badge:hover {
 
 .topo-title {
   font-weight: 600;
-  font-size: 12px;
+  font-size: 14px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -966,7 +966,7 @@ button.badge:hover {
 
 .topo-sub {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-dim);
   margin-top: 2px;
 }
@@ -975,7 +975,7 @@ button.badge:hover {
   position: absolute;
   top: -8px;
   right: 6px;
-  font-size: 9px;
+  font-size: 11px;
   padding: 0 5px;
   border-radius: 999px;
   background: var(--panel);
@@ -1028,7 +1028,7 @@ button.badge:hover {
   gap: 6px 10px;
   margin: 0;
   padding: 12px 14px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .kv dt {
@@ -1042,14 +1042,14 @@ button.badge:hover {
 
 .hint-inline {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--relay);
   margin-top: 2px;
 }
 
 .listeners {
   padding: 0 14px 12px;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .listeners .label {
@@ -1066,13 +1066,13 @@ button.badge:hover {
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .table th {
   text-align: left;
   font-weight: 500;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
@@ -1132,7 +1132,7 @@ button.badge:hover {
   flex: 1;
   overflow: auto;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.65;
   padding: 8px 12px;
   color: #b9c6d6;
@@ -1147,7 +1147,7 @@ button.badge:hover {
 
 button {
   font: inherit;
-  font-size: 11px;
+  font-size: 13px;
   padding: 4px 10px;
   border-radius: 6px;
   border: 1px solid rgba(75, 163, 255, 0.45);
@@ -1207,7 +1207,7 @@ button.power:hover:not(:disabled) {
 
 .empty.small {
   padding: 24px 12px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 /* -- 对话框 / 表单 ------------------------------------------------------- */
@@ -1248,7 +1248,7 @@ button.power:hover:not(:disabled) {
 
 .modal-head h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -1263,7 +1263,7 @@ button.power:hover:not(:disabled) {
 
 .modal-sub {
   margin: 0 0 8px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-dim);
 }
@@ -1295,7 +1295,7 @@ button.power:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .field > span:first-child {
@@ -1305,7 +1305,7 @@ button.power:hover:not(:disabled) {
 .field input,
 .field textarea {
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   padding: 6px 8px;
   border-radius: 6px;
   border: 1px solid var(--line);
@@ -1344,7 +1344,7 @@ button.power:hover:not(:disabled) {
   border-radius: 6px;
   border: 1px dashed var(--line);
   color: var(--text);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .seg {
@@ -1437,7 +1437,7 @@ button.danger:hover:not(:disabled) {
 .seg-view button {
   flex: 0 0 auto;
   padding: 4px 12px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-dim);
   border: 0;
   border-radius: 6px;
@@ -1534,7 +1534,7 @@ button.danger:hover:not(:disabled) {
 
 .net-rail-head {
   padding: 2px 8px 6px;
-  font-size: 11px;
+  font-size: 13px;
   letter-spacing: 0.4px;
   color: var(--text-dim);
 }
@@ -1581,7 +1581,7 @@ button.danger:hover:not(:disabled) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .net-item.is-on .net-name {
@@ -1590,7 +1590,7 @@ button.danger:hover:not(:disabled) {
 
 .net-count {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
 }
 
@@ -1654,7 +1654,7 @@ button.danger:hover:not(:disabled) {
 }
 
 .kpi-cell-value {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.2px;
@@ -1666,7 +1666,7 @@ button.danger:hover:not(:disabled) {
 
 .kpi-cell-value em {
   font-style: normal;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 400;
   color: var(--text-dim);
   margin-left: 4px;
@@ -1730,7 +1730,7 @@ button.danger:hover:not(:disabled) {
   border-radius: 9px;
   border: 1px solid var(--line);
   background: var(--panel-2);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .alert-error {
@@ -1767,7 +1767,7 @@ button.danger:hover:not(:disabled) {
 
 .dash-head h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.2px;
 }
@@ -1799,7 +1799,7 @@ button.danger:hover:not(:disabled) {
   border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--panel-2);
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
 }
 
@@ -1810,7 +1810,7 @@ button.danger:hover:not(:disabled) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
 }
 
@@ -1900,7 +1900,7 @@ button.danger:hover:not(:disabled) {
 }
 
 .icard-name {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -1922,7 +1922,7 @@ button.danger:hover:not(:disabled) {
 }
 
 .icard-kv b {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -1930,7 +1930,7 @@ button.danger:hover:not(:disabled) {
 }
 
 .icard-kv i {
-  font-size: 10px;
+  font-size: 12px;
   font-style: normal;
   color: var(--text-dim);
   letter-spacing: 0.3px;
@@ -1950,7 +1950,7 @@ button.danger:hover:not(:disabled) {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .icard-actions {
@@ -2006,7 +2006,7 @@ button.danger:hover:not(:disabled) {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
   border-bottom: 1px dashed var(--grid);
 }
@@ -2020,7 +2020,7 @@ button.danger:hover:not(:disabled) {
 
 .dash-empty h1 {
   margin: 0 0 6px;
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 600;
 }
 
@@ -2054,7 +2054,7 @@ button.danger:hover:not(:disabled) {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 14px;
   font-family: var(--mono);
   border: 1px solid var(--line);
   color: var(--text-dim);
@@ -2078,7 +2078,7 @@ button.danger:hover:not(:disabled) {
 }
 
 .step-body .dim {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 /* 窄窗下先砍曲线（它只是总吞吐的图形版，数字还在），再收紧内边距。
@@ -2116,7 +2116,7 @@ button.danger:hover:not(:disabled) {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
 }
@@ -2127,7 +2127,7 @@ button.danger:hover:not(:disabled) {
 
 .ticker-label {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: 13px;
   letter-spacing: 0.4px;
   color: var(--text-dim);
 }
@@ -2165,7 +2165,7 @@ button.danger:hover:not(:disabled) {
   align-items: center;
   gap: 9px;
   padding: 5px 12px;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -2179,7 +2179,7 @@ button.danger:hover:not(:disabled) {
 
 .ev-time {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -2230,7 +2230,7 @@ button.danger:hover:not(:disabled) {
 
 .events-empty {
   padding: 20px 14px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text-dim);
 }
 
@@ -2238,7 +2238,7 @@ button.danger:hover:not(:disabled) {
 button.alert-more {
   width: 100%;
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   text-align: left;
   cursor: pointer;
   padding: 7px 12px;
@@ -2284,7 +2284,7 @@ button.alert-more:hover {
   border-radius: 9px;
   color: var(--text-dim);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   text-align: left;
   cursor: default;
 }
@@ -2298,7 +2298,7 @@ button.alert-more:hover {
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.06);
   font-style: normal;
-  font-size: 11px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
