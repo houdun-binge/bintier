@@ -1,6 +1,6 @@
 [package]
 name = "bintier-desktop"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.80"
 description = "BinTier 桌面端（Tauri 2 外壳，命令层在 bin-ipc）"
