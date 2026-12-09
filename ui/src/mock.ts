@@ -433,6 +433,7 @@ export function createMockBridge() {
           ipv4: (input.ipv4 as string | undefined) ?? '10.126.126.20',
           dhcp: Boolean(input.dhcp),
           peers: ((input.peers as string[] | undefined) ?? []).map((uri) => ({ uri })),
+          advanced: input.advanced as never,
           status: {
             id: `inst-${Date.now()}`,
             kernel_version: '2.6.4',
@@ -461,6 +462,8 @@ export function createMockBridge() {
         if (typeof patch.dhcp === 'boolean') found.dhcp = patch.dhcp;
         if (Array.isArray(patch.peers))
           found.peers = (patch.peers as string[]).map((uri) => ({ uri }));
+        // advanced 整体替换，语义和后端 update_instance 一致
+        if (patch.advanced) found.advanced = patch.advanced as never;
         return { ...found } as unknown as T;
       }
 

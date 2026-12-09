@@ -39,51 +39,123 @@ pub struct CoreDoc {
     )]
     pub proxy_networks: Vec<CoreProxy>,
 
-    /// `[flags]`：高级开关；默认时整个段省略。
+    /// `[flags]`：高级开关；与内核默认全部一致时整段省略。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flags: Option<CoreFlags>,
+
+    /// 顶层 `[secure_mode]` 段；安全模式关且无密钥时省略。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secure_mode: Option<CoreSecureMode>,
 }
 
-/// 与 EasyTier `[flags]` 键名一一对应。
+/// 与 EasyTier `[flags]` 键名一一对应（内核 2.6.4 `FlagsInConfig`，逐键探针核对）。
+///
+/// serde 的 `skip_serializing_if` 按**内核默认值**判定（不是 BinTier 的 UI 默认值）：
+/// 与内核默认一致的键不写，保证「UI 看到什么，内核就跑什么」—— 例如
+/// `private_mode` UI 默认开而内核默认关，这个键就必须显式写出去。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", default)]
 pub struct CoreFlags {
+    #[serde(skip_serializing_if = "skip_false")]
     pub latency_first: bool,
+    /// 内核默认 `false`，UI 默认 `true` —— 默认配置也必须落盘。
+    #[serde(skip_serializing_if = "skip_false")]
     pub private_mode: bool,
+    #[serde(skip_serializing_if = "skip_true")]
     pub enable_encryption: bool,
+    /// 空 = 内核默认（UI「内核默认」选项）。非空时始终写出：内核默认值
+    /// 在 protobuf 枚举里，字符串化形式不可靠。
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub encryption_algorithm: String,
+    #[serde(skip_serializing_if = "skip_false")]
     pub enable_kcp_proxy: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub disable_kcp_input: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub enable_quic_proxy: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub disable_quic_input: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub disable_relay_kcp: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub disable_relay_quic: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub enable_relay_foreign_network_kcp: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub enable_relay_foreign_network_quic: bool,
+    #[serde(skip_serializing_if = "is_tcp")]
     pub default_protocol: String,
+    #[serde(skip_serializing_if = "skip_false")]
     pub p2p_only: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub disable_p2p: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub need_p2p: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub lazy_p2p: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub disable_udp_hole_punching: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub disable_tcp_hole_punching: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub disable_upnp: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub disable_sym_hole_punching: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub relay_all_peer_rpc: bool,
+    #[serde(skip_serializing_if = "skip_true")]
     pub bind_device: bool,
+    #[serde(skip_serializing_if = "skip_true")]
     pub multi_thread: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub use_smoltcp: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub no_tun: bool,
+    #[serde(skip_serializing_if = "skip_true")]
     pub enable_ipv6: bool,
+    #[serde(skip_serializing_if = "is_mtu_default")]
     pub mtu: u16,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub dev_name: String,
+    #[serde(skip_serializing_if = "skip_false")]
     pub enable_exit_node: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub proxy_forward_by_system: bool,
+    #[serde(skip_serializing_if = "skip_false")]
     pub accept_dns: bool,
-    pub enable_foreign_network_whitelist: bool,
-    pub foreign_network_whitelist: String,
-    pub secure_mode_enabled: bool,
+    /// 仅转发这些网络的流量（空格分隔，支持通配符）；空 = 不限制（内核默认 `"*"`）。
+    /// 对应 AdvancedFlags 的 `enable_foreign_network_whitelist` + `foreign_network_whitelist`：
+    /// 内核只有一个字符串字段，没有「启用」开关。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub relay_network_whitelist: String,
+}
+
+// 内核默认值辅助：skip = 与内核默认一致，交给 gen_default_flags 合并。
+fn skip_false(v: &bool) -> bool {
+    !*v
+}
+fn skip_true(v: &bool) -> bool {
+    *v
+}
+fn is_tcp(v: &String) -> bool {
+    v == "tcp"
+}
+fn is_mtu_default(v: &u16) -> bool {
+    *v == 1380
+}
+
+/// 顶层 `[secure_mode]` 段（零信任 / Noise），与 `[flags]` 平级。
+/// 内核字段来自 `SecureModeConfig`：`enabled` / `local_private_key` / `local_public_key`。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", default)]
+pub struct CoreSecureMode {
+    pub enabled: bool,
+    /// X25519 私钥（base64）；空 = 内核随机生成。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub local_private_key: String,
+    /// X25519 公钥（base64）；空 = 内核从私钥派生或随机生成。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub local_public_key: String,
 }
 
 impl From<&AdvancedFlags> for CoreFlags {
@@ -121,10 +193,12 @@ impl From<&AdvancedFlags> for CoreFlags {
             enable_exit_node: a.enable_exit_node,
             proxy_forward_by_system: a.proxy_forward_by_system,
             accept_dns: a.accept_dns,
-            enable_foreign_network_whitelist: a.enable_foreign_network_whitelist,
-            foreign_network_whitelist: a.foreign_network_whitelist.clone(),
-            secure_mode_enabled: a.secure_mode_enabled,
-            local_private_key: a.local_private_key.clone(),
+            // 内核没有「启用白名单」开关：开了就把名单写进去（内核默认 `*` 放行全部）。
+            relay_network_whitelist: if a.enable_foreign_network_whitelist {
+                a.foreign_network_whitelist.trim().to_string()
+            } else {
+                String::new()
+            },
         }
     }
 }
@@ -175,10 +249,33 @@ impl CoreDoc {
                 .iter()
                 .map(|n| CoreProxy { cidr: n.cidr.clone() })
                 .collect(),
-            flags: if cfg.advanced.is_default() {
-                None
-            } else {
-                Some(CoreFlags::from(&cfg.advanced))
+            // 段的省略不能用 AdvancedFlags::is_default()（那是 UI 默认值）：
+            // private_mode UI 默认 true / 内核默认 false，用 is_default 会把
+            // `private_mode = true` 吞掉，界面显示与实际行为相反。
+            // 以序列化结果判空 —— skip 规则（按内核默认）是唯一事实来源。
+            flags: {
+                let cf = CoreFlags::from(&cfg.advanced);
+                let empty = toml::to_string(&cf)
+                    .map(|s| s.trim().is_empty())
+                    .unwrap_or(false);
+                if empty {
+                    None
+                } else {
+                    Some(cf)
+                }
+            },
+            // 安全模式是独立段：开或填了密钥就写，避免密钥被静默丢掉。
+            secure_mode: {
+                let a = &cfg.advanced;
+                if a.secure_mode_enabled || !a.local_private_key.trim().is_empty() {
+                    Some(CoreSecureMode {
+                        enabled: a.secure_mode_enabled,
+                        local_private_key: a.local_private_key.trim().to_string(),
+                        local_public_key: String::new(),
+                    })
+                } else {
+                    None
+                }
             },
         }
     }
@@ -228,7 +325,7 @@ pub fn build_core_toml(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schema::{InstanceKind, PeerEntry};
+    use crate::schema::{AdvancedFlags, InstanceKind, PeerEntry};
 
     fn sample() -> InstanceConfig {
         let mut cfg = InstanceConfig::new("home-lan");
@@ -298,8 +395,189 @@ mod tests {
     }
 
     #[test]
-    fn default_advanced_omits_flags_section() {
+    fn default_advanced_writes_only_private_mode() {
+        // UI 默认 = private_mode(true) + enable_encryption(true) + ...
+        // 内核默认里 private_mode 是 false，所以默认配置也有一行要写。
         let out = build_core_toml(&sample(), "s", "now").unwrap();
+        assert!(out.contains("[flags]"), "{out}");
+        assert!(out.contains("private_mode = true"), "{out}");
+        // 其余 UI 默认 == 内核默认的键不该出现
+        assert!(!out.contains("latency_first"), "{out}");
+        assert!(!out.contains("mtu"), "{out}");
+    }
+
+    /// 全字段可用性：把每个开关拨到与**内核默认**不同的值，core.toml 必须
+    /// 一个不少地映射到内核真实键名 —— 白名单两字段合并为 `relay_network_whitelist`，
+    /// 安全模式两字段挪到顶层 `[secure_mode]` 段（内核 2.6.4 逐键探针核对）。
+    /// 注意 private_mode 取 true（内核默认 false）：这正是 UI 默认值，必须落盘。
+    #[test]
+    fn all_advanced_fields_render_into_flags_section() {
+        let mut cfg = sample();
+        cfg.advanced = AdvancedFlags {
+            latency_first: true,
+            private_mode: true,
+            enable_encryption: false,
+            encryption_algorithm: "aes-ccm".into(),
+            enable_kcp_proxy: true,
+            disable_kcp_input: true,
+            enable_quic_proxy: true,
+            disable_quic_input: true,
+            disable_relay_kcp: true,
+            disable_relay_quic: true,
+            enable_relay_foreign_network_kcp: true,
+            enable_relay_foreign_network_quic: true,
+            default_protocol: "quic".into(),
+            p2p_only: true,
+            disable_p2p: true,
+            need_p2p: true,
+            lazy_p2p: true,
+            disable_udp_hole_punching: true,
+            disable_tcp_hole_punching: true,
+            disable_upnp: true,
+            disable_sym_hole_punching: true,
+            relay_all_peer_rpc: true,
+            bind_device: false,
+            multi_thread: false,
+            use_smoltcp: true,
+            no_tun: true,
+            enable_ipv6: false,
+            mtu: 1400,
+            dev_name: "bintier-test0".into(),
+            enable_exit_node: true,
+            proxy_forward_by_system: true,
+            accept_dns: true,
+            enable_foreign_network_whitelist: true,
+            foreign_network_whitelist: "netA netB".into(),
+            secure_mode_enabled: true,
+            local_private_key: "dGVzdC1wcml2YXRlLWtleQ==".into(),
+        };
+        let out = build_core_toml(&cfg, "s", "now").unwrap();
+        let expected = [
+            "latency_first = true",
+            "private_mode = true",
+            "enable_encryption = false",
+            r#"encryption_algorithm = "aes-ccm""#,
+            "enable_kcp_proxy = true",
+            "disable_kcp_input = true",
+            "enable_quic_proxy = true",
+            "disable_quic_input = true",
+            "disable_relay_kcp = true",
+            "disable_relay_quic = true",
+            "enable_relay_foreign_network_kcp = true",
+            "enable_relay_foreign_network_quic = true",
+            r#"default_protocol = "quic""#,
+            "p2p_only = true",
+            "disable_p2p = true",
+            "need_p2p = true",
+            "lazy_p2p = true",
+            "disable_udp_hole_punching = true",
+            "disable_tcp_hole_punching = true",
+            "disable_upnp = true",
+            "disable_sym_hole_punching = true",
+            "relay_all_peer_rpc = true",
+            "bind_device = false",
+            "multi_thread = false",
+            "use_smoltcp = true",
+            "no_tun = true",
+            "enable_ipv6 = false",
+            "mtu = 1400",
+            r#"dev_name = "bintier-test0""#,
+            "enable_exit_node = true",
+            "proxy_forward_by_system = true",
+            "accept_dns = true",
+            // 白名单：UI 两字段 → 内核一个字符串（空格分隔，与 CLI 说明一致）
+            r#"relay_network_whitelist = "netA netB""#,
+        ];
+        assert_eq!(expected.len(), 33, "清单自己要和映射同步");
+        for line in expected {
+            assert!(out.contains(line), "缺 `{line}`：{out}");
+        }
+        // [flags] 段内不混入别的段
+        let flags_block = out.split("[flags]").nth(1).expect("no [flags] section");
+        assert!(flags_block.trim_start().starts_with("latency_first"), "{out}");
+        // 安全模式必须在独立的顶层段，绝不能混进 [flags]
+        assert!(out.contains("[secure_mode]"), "{out}");
+        assert!(out.contains("enabled = true"), "{out}");
+        assert!(
+            out.contains(r#"local_private_key = "dGVzdC1wcml2YXRlLWtleQ==""#),
+            "{out}"
+        );
+        let secure_block = out.split("[secure_mode]").nth(1).expect("no [secure_mode]");
+        assert!(!secure_block.contains("latency_first"), "串段了：{out}");
+    }
+
+    /// 白名单关闭时不写 `relay_network_whitelist`（内核默认 `*`）。
+    #[test]
+    fn whitelist_disabled_omits_relay_whitelist() {
+        let mut cfg = sample();
+        cfg.advanced.enable_foreign_network_whitelist = false;
+        cfg.advanced.foreign_network_whitelist = "netA".into();
+        cfg.advanced.latency_first = true; // 触发 [flags] 段
+        let out = build_core_toml(&cfg, "s", "now").unwrap();
+        assert!(!out.contains("relay_network_whitelist"), "{out}");
+    }
+
+    /// 全部与内核默认一致时 [flags] 整段省略。
+    #[test]
+    fn flags_section_omitted_when_all_match_kernel_defaults() {
+        let mut cfg = sample();
+        cfg.advanced = AdvancedFlags {
+            private_mode: false, // 内核默认
+            enable_encryption: true, // 内核默认
+            encryption_algorithm: String::new(), // 空 = 内核默认
+            default_protocol: "tcp".into(),
+            multi_thread: true,
+            bind_device: true,
+            enable_ipv6: true,
+            mtu: 1380,
+            ..Default::default()
+        };
+        let out = build_core_toml(&cfg, "s", "now").unwrap();
         assert!(!out.contains("[flags]"), "{out}");
+    }
+
+    /// 安全模式关闭且无密钥 → 不写 [secure_mode] 段。
+    #[test]
+    fn secure_mode_omitted_when_disabled_and_keyless() {
+        let out = build_core_toml(&sample(), "s", "now").unwrap();
+        assert!(!out.contains("[secure_mode]"), "{out}");
+    }
+
+    /// 只填密钥不开开关也要落盘 —— 密钥绝不能被静默丢掉。
+    #[test]
+    fn secure_mode_renders_when_key_present_without_toggle() {
+        let mut cfg = sample();
+        cfg.advanced.local_private_key = "a2V5".into();
+        let out = build_core_toml(&cfg, "s", "now").unwrap();
+        assert!(out.contains("[secure_mode]"), "{out}");
+        assert!(out.contains(r#"local_private_key = "a2V5""#), "{out}");
+        assert!(out.contains("enabled = false"), "{out}");
+    }
+
+    /// 往返一致性：拨过去的值解析回来必须还在（防 serde 改名/跳过导致丢字段）。
+    #[test]
+    fn advanced_flags_survive_toml_round_trip() {
+        let mut cfg = sample();
+        cfg.advanced.encryption_algorithm = "aes-ccm".into();
+        cfg.advanced.default_protocol = "wg".into();
+        cfg.advanced.mtu = 1234;
+        cfg.advanced.dev_name = "tun-x".into();
+        cfg.advanced.enable_foreign_network_whitelist = true;
+        cfg.advanced.foreign_network_whitelist = "a b c".into();
+        cfg.advanced.local_private_key = "abc123==".into();
+        cfg.advanced.lazy_p2p = true;
+        cfg.advanced.secure_mode_enabled = true;
+        let out = build_core_toml(&cfg, "s", "now").unwrap();
+        let parsed: CoreDoc = toml::from_str(&out).unwrap();
+        let f = parsed.flags.expect("flags missing");
+        assert_eq!(f.encryption_algorithm, "aes-ccm");
+        assert_eq!(f.default_protocol, "wg");
+        assert_eq!(f.mtu, 1234);
+        assert_eq!(f.dev_name, "tun-x");
+        assert_eq!(f.relay_network_whitelist, "a b c");
+        assert!(f.lazy_p2p);
+        let sm = parsed.secure_mode.expect("secure_mode missing");
+        assert!(sm.enabled);
+        assert_eq!(sm.local_private_key, "abc123==");
     }
 }
