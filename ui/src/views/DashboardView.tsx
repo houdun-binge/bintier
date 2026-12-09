@@ -9,10 +9,21 @@ import { AlertStrip } from '../components/dash/AlertStrip';
 import type { DashAlert } from '../components/dash/AlertStrip';
 import { DashEmpty } from '../components/dash/DashEmpty';
 import { InstanceCard } from '../components/dash/InstanceCard';
+import { MiniRing, MiniStack, MiniTicks, MiniFlat } from '../components/dash/KpiMini';
 import { Sparkline } from '../components/dash/Sparkline';
 import { StatCard } from '../components/dash/StatCard';
 
 const STALE_MS = 5_000;
+
+/** 延迟档位：给刻度条用，1 最好、5 最差。 */
+function latencyLevel(ms: number | null | undefined): number {
+  if (ms == null) return 0;
+  if (ms < 40) return 1;
+  if (ms < 80) return 2;
+  if (ms < 150) return 3;
+  if (ms < 300) return 4;
+  return 5;
+}
 
 type Filter = 'all' | 'running' | 'alert';
 
@@ -148,6 +159,8 @@ export function DashboardView({
 
   const t = totals!;
   const totalRate = t.tx_bps + t.rx_bps;
+  // 有采样点不等于有流量：全程 0 时画出来是一条贴底的线，看着像坏图。
+  const hasTraffic = history.some((p) => p.tx > 0 || p.rx > 0);
 
   return (
     <main className="dash">
@@ -158,33 +171,95 @@ export function DashboardView({
           label="运行中"
           value={String(t.running)}
           suffix={`/ ${t.instances}`}
+          tone={t.running > 0 ? 'ok' : 'default'}
           active={filter === 'running'}
           hint="点击只看运行中的实例"
+          foot={`${t.instances - t.running} 个未运行`}
+          mini={<MiniRing value={t.running} max={t.instances} tone={t.running > 0 ? 'ok' : 'accent'} />}
           onClick={() => setFilter(filter === 'running' ? 'all' : 'running')}
         />
         <StatCard
           label="在线节点"
           value={String(t.online)}
           suffix={t.unknown > 0 ? `· ${t.unknown} 未知` : undefined}
+          tone={t.online > 0 ? 'accent' : 'default'}
           hint="所有运行实例的远端节点之和（不含本机）"
+          foot={
+            t.online > 0
+              ? `${t.p2p} 直连 · ${t.relay} 中转`
+              : '暂无远端节点'
+          }
+          mini={
+            <MiniStack
+              segments={[
+                { value: t.p2p, color: 'var(--p2p)' },
+                { value: t.relay, color: 'var(--relay)' },
+                { value: t.unknown, color: 'var(--grid)' },
+              ]}
+            />
+          }
         />
         <StatCard
           label="P2P / 中转"
           value={String(t.p2p)}
           suffix={`/ ${t.relay}`}
-          tone="p2p"
+          tone={t.p2p > 0 ? 'p2p' : 'default'}
           hint="直连与经中继的节点数；relay 越多延迟越高"
+          foot={
+            t.online > 0
+              ? `${Math.round((t.p2p / Math.max(t.online, 1)) * 100)}% 直连率`
+              : '无链路'
+          }
+          mini={
+            <MiniStack
+              segments={[
+                { value: t.p2p, color: 'var(--p2p)' },
+                { value: t.relay, color: 'var(--relay)' },
+              ]}
+            />
+          }
         />
         <StatCard
           label="总吞吐"
           value={`≈ ${formatBps(totalRate)}`}
+          tone={totalRate > 0 ? 'accent' : 'default'}
           hint="各实例瞬时速率之和。采样时刻不同，只能算近似值"
+          foot={
+            <span className="mono">
+              <b className="tx">↑{formatBps(t.tx_bps)}</b>
+              <b className="rx">↓{formatBps(t.rx_bps)}</b>
+            </span>
+          }
+          mini={
+            hasTraffic ? (
+              <Sparkline points={history} height={22} emptyText="" />
+            ) : (
+              <MiniFlat />
+            )
+          }
         />
         <StatCard
           label="平均延迟"
           value={formatMs(t.avg_latency_ms)}
-          suffix={t.online > 0 ? `· ${t.online} 节点加权` : undefined}
+          suffix={t.online > 0 ? `· ${t.online} 加权` : undefined}
+          tone={
+            t.avg_latency_ms == null
+              ? 'default'
+              : t.avg_latency_ms < 80
+                ? 'ok'
+                : 'relay'
+          }
           hint="按各实例在线节点数加权，不是简单平均"
+          foot={
+            t.avg_latency_ms == null
+              ? '无可用样本'
+              : t.avg_latency_ms < 80
+                ? '链路良好'
+                : t.avg_latency_ms < 150
+                  ? '一般，可接受'
+                  : '偏高，注意中转占比'
+          }
+          mini={<MiniTicks level={latencyLevel(t.avg_latency_ms)} />}
         />
       </section>
 
@@ -205,14 +280,28 @@ export function DashboardView({
             ≈ 聚合
           </span>
         </header>
-        <Sparkline points={history} height={52} />
-        <footer className="chart-foot">
-          <span className="dim">2 分钟窗口 · {history.length} 点</span>
-          {t.estimated > 0 && (
-            <span className="warn-text">{t.estimated} 个实例的流量为估算值</span>
-          )}
-          <span className="dim">更新于 {formatClock(view.generated_at_ms)}</span>
-        </footer>
+        {hasTraffic ? (
+          <>
+            <div className="trend-body">
+              <Sparkline points={history} height={88} fill />
+            </div>
+            <footer className="chart-foot">
+              <span className="dim">2 分钟窗口 · {history.length} 点</span>
+              {t.estimated > 0 && (
+                <span className="warn-text">{t.estimated} 个实例的流量为估算值</span>
+              )}
+              <span className="dim">更新于 {formatClock(view.generated_at_ms)}</span>
+            </footer>
+          </>
+        ) : (
+          <div className="trend-empty">
+            {t.running === 0
+              ? '没有运行中的实例，暂无可采样的流量'
+              : history.length < 2
+                ? '正在积累采样点，约 2 秒后出现曲线'
+                : '链路空闲，近 2 分钟无收发字节'}
+          </div>
+        )}
       </section>
 
       <header className="dash-head">
@@ -242,10 +331,7 @@ export function DashboardView({
           </button>
         </div>
         <div className="flex-1" />
-        <span className="dim small">
-          采样 {view.sampling.sampled} · 复用缓存 {view.sampling.cached} · 失败{' '}
-          {view.sampling.failed}
-        </span>
+        <span className="dim small">点击任意卡片进入详情</span>
       </header>
 
       <section className="icard-grid">
@@ -266,6 +352,18 @@ export function DashboardView({
           />
         ))}
       </section>
+
+      <footer className="dash-foot">
+        <span className="dim">
+          {rows.length} 个实例 · {t.running} 运行中 · {t.instances - t.running} 已停止
+        </span>
+        <span className="dim">
+          采样 {view.sampling.sampled} · 复用缓存 {view.sampling.cached} · 失败{' '}
+          {view.sampling.failed}
+        </span>
+        <div className="flex-1" />
+        <span className="dim mono">刷新于 {formatClock(view.generated_at_ms)}</span>
+      </footer>
     </main>
   );
 }

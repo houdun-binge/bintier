@@ -35,6 +35,8 @@ export function InstanceCard({ row, points, busy, onOpen, onStart, onStop, onRes
   return (
     <article
       className={`icard ${running ? '' : 'is-idle'} ${stale ? 'is-stale' : ''}`}
+      data-state={row.state}
+      data-health={row.health}
       onClick={onOpen}
       role="button"
       tabIndex={0}
@@ -58,22 +60,30 @@ export function InstanceCard({ row, points, busy, onOpen, onStart, onStop, onRes
         {stateTag}
       </header>
 
-      <div className="icard-meta mono">
-        <span>{row.ipv4 ?? '仅中转'}</span>
-        <span className="dim">
-          {running
-            ? noData
-              ? '等待采样'
-              : `${row.online} 节点 · ${row.p2p} p2p · ${formatMs(row.avg_latency_ms)}`
-            : `${sinceText(row.since)}停止`}
-        </span>
+      <div className="icard-kv">
+        <div className="kv">
+          <b className="mono">{row.ipv4 ?? (row.kind === 'relay' ? '仅中转' : '—')}</b>
+          <i>虚拟 IP</i>
+        </div>
+        <div className="kv">
+          <b className="mono">{running ? row.online : '—'}</b>
+          <i>在线节点</i>
+        </div>
+        <div className="kv">
+          <b className="mono">{running ? formatMs(row.avg_latency_ms) : '—'}</b>
+          <i>平均延迟</i>
+        </div>
       </div>
 
       <div className="icard-chart">
         {running ? (
-          <Sparkline points={points} />
+          points.length >= 2 && points.every((p) => p.tx === 0 && p.rx === 0) ? (
+            <div className="spark-empty">链路空闲，无收发字节</div>
+          ) : (
+            <Sparkline points={points} emptyText={noData ? '等待采样' : '积累中…'} />
+          )
         ) : (
-          <div className="spark-empty">未运行，不采样</div>
+          <div className="spark-empty">{sinceText(row.since)}停止，不采样</div>
         )}
       </div>
 
