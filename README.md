@@ -23,7 +23,7 @@ crates/
   bin-process/    子进程托管（Job Object 绑定，防孤儿进程）
   bin-state/      运行态模型：MetricsRing 环形缓冲、PeerSnapshot 差分、FaultCode
   bin-instance/   实例生命周期管理器（CRUD / start / stop / sample / adopt）
-  bin-ipc/        IPC 命令层：23 条命令、IpcError 信封、bintier://event 事件
+  bin-ipc/        IPC 命令层：24 条命令、IpcError 信封、bintier://event 事件
   bintier-app/    CLI 入口（bintier-cli.exe）
   bintier-desktop/ Tauri 2 桌面外壳（独立 workspace，见下方说明）
 ui/               React 18 + Vite 前端（实例列表 / 拓扑 / 流量曲线 / 高级设置 / 总览页）

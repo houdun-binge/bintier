@@ -397,6 +397,23 @@ pub struct NetworkView {
     pub instance_ids: Vec<String>,
     pub total: usize,
     pub running: usize,
+    /// 网络档案里的备注（没有档案时为空白）。
+    #[serde(default)]
+    pub note: String,
+    /// 网络档案里规划的网段（`a.b.c.d/len`），没有则为 `null`。
+    #[serde(default)]
+    pub cidr: Option<String>,
+}
+
+/// 写一条网络档案。`note` 为空串即清空；`cidr` 为空串 / `null` 即清空。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpsertNetworkInput {
+    /// 网络名，必须与实例里的 `network.name` 一致（大小写敏感）。
+    pub name: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub cidr: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

@@ -51,6 +51,7 @@ fn main() {
             commands::list_instances,
             commands::list_networks,
             commands::purge_events,
+            commands::upsert_network,
             commands::get_instance,
             commands::preflight_instance,
             commands::instance_dir_path,
