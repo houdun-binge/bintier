@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import type { InstanceView } from '../types';
-import { sinceText } from '../format';
+import { sinceMsText } from '../format';
 
 interface Props {
   instances: InstanceView[];
@@ -150,7 +150,11 @@ export function InstanceList({
 
               <div className="inst-foot">
                 <span className="mono dim">{it.ipv4 ?? '无地址'}</span>
-                <span className="dim">{sinceText(it.status.since)}</span>
+                {/* 用落盘事件的时间，不用 status.since：后者跨进程时会被填成当前时间，
+                  永远显示「刚刚」 */}
+                <span className="dim">
+                  {sinceMsText(it.last_event_at_ms ?? new Date(it.status.since).getTime())}
+                </span>
               </div>
 
               <div className="inst-actions" onClick={(e) => e.stopPropagation()}>

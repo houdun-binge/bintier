@@ -15,6 +15,29 @@ import { Sparkline } from '../components/dash/Sparkline';
 import { StatCard } from '../components/dash/StatCard';
 
 const STALE_MS = 5_000;
+/** 超过这个时间没有新数据就当作「停滞」，而不是继续显示一个好看的相对时间。 */
+const STALL_MS = 6_000;
+
+/**
+ * 底部「刷新于」。
+ *
+ * 不显示绝对时钟：总览本来就是 2 秒一拍，绝对时间永远比任务栏慢 0~2 秒，
+ * 而且只会在偶数秒跳，盯着看就像坏了。相对时间才是它真正表达的东西。
+ * 真停滞（轮询卡住 / 窗口被系统节流）时如实说出来，别假装还在刷新。
+ */
+function RefreshStamp({ atMs, className = 'dim mono' }: { atMs: number; className?: string }) {
+  const age = Math.max(0, Date.now() - atMs);
+  const sec = Math.round(age / 1000);
+  const stalled = age > STALL_MS;
+  return (
+    <span
+      className={stalled ? `${className} warn-text` : className}
+      title={`数据生成于 ${formatClock(atMs)}（本机时间）`}
+    >
+      {stalled ? `已 ${sec} 秒未更新` : sec < 3 ? '刚刚刷新' : `${sec} 秒前刷新`}
+    </span>
+  );
+}
 
 /** 延迟档位：给刻度条用，1 最好、5 最差。 */
 function latencyLevel(ms: number | null | undefined): number {
@@ -305,7 +328,7 @@ export function DashboardView({
               {t.estimated > 0 && (
                 <span className="warn-text">{t.estimated} 个实例的流量为估算值</span>
               )}
-              <span className="dim">更新于 {formatClock(view.generated_at_ms)}</span>
+              <RefreshStamp atMs={view.generated_at_ms} className="dim" />
             </footer>
           </>
         ) : (
@@ -380,7 +403,7 @@ export function DashboardView({
           {view.sampling.failed}
         </span>
         <div className="flex-1" />
-        <span className="dim mono">刷新于 {formatClock(view.generated_at_ms)}</span>
+        <RefreshStamp atMs={view.generated_at_ms} />
       </footer>
     </main>
   );

@@ -1,6 +1,6 @@
 import type { DashboardInstance } from '../../types';
 import { FAULT_LABELS } from '../../types';
-import { formatBps, formatMs, sinceText } from '../../format';
+import { formatBps, formatMs, sinceMsText } from '../../format';
 import { Sparkline } from './Sparkline';
 import type { TrafficPoint } from '../../hooks/useDashboard';
 
@@ -83,7 +83,9 @@ export function InstanceCard({ row, points, busy, onOpen, onStart, onStop, onRes
             <Sparkline points={points} emptyText={noData ? '等待采样' : '积累中…'} />
           )
         ) : (
-          <div className="spark-empty">{sinceText(row.since)}停止，不采样</div>
+          <div className="spark-empty">
+            {sinceMsText(row.last_event_at_ms)}停止，不采样
+          </div>
         )}
       </div>
 
