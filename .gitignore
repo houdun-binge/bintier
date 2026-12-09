@@ -8,3 +8,4 @@ dist/
 *.pdb
 *.tsbuildinfo
 .workbuddy/
+easytier-panic.log
