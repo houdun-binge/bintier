@@ -392,6 +392,22 @@ export interface DashboardView {
   instances: DashboardInstance[];
   totals: DashboardTotals;
   sampling: DashboardSampling;
+  /** 最近事件，**新→旧**。 */
+  recent: TimelineEntry[];
+}
+
+export type TimelineLevel = 'info' | 'warn' | 'error';
+export type TimelineKind = 'lifecycle' | 'fault' | 'system';
+
+/** 事件流条目：状态迁移、故障与恢复、启停、配置变更。不是日志。 */
+export interface TimelineEntry {
+  at_ms: number;
+  level: TimelineLevel;
+  kind: TimelineKind;
+  instance_id?: string;
+  /** 实例被删后仍保留，事件不会失去主语。 */
+  instance_name: string;
+  text: string;
 }
 
 /** 全站告警/故障文案。数字码稳定，文案可改。 */

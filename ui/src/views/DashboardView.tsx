@@ -8,6 +8,7 @@ import { useDashboard } from '../hooks/useDashboard';
 import { AlertStrip } from '../components/dash/AlertStrip';
 import type { DashAlert } from '../components/dash/AlertStrip';
 import { DashEmpty } from '../components/dash/DashEmpty';
+import { EventFeed } from '../components/dash/EventFeed';
 import { InstanceCard } from '../components/dash/InstanceCard';
 import { MiniRing, MiniStack, MiniTicks, MiniFlat } from '../components/dash/KpiMini';
 import { Sparkline } from '../components/dash/Sparkline';
@@ -51,6 +52,7 @@ function sortWeight(r: DashboardInstance): number {
 function buildAlerts(
   rows: DashboardInstance[],
   system: SystemView | null,
+  onOpen: (id: string) => void,
   onRestart: (id: string) => void,
   onRestartElevated: () => void,
 ): DashAlert[] {
@@ -61,14 +63,20 @@ function buildAlerts(
         key: `fault-${r.id}`,
         level: 'error',
         text: `${r.name}：${FAULT_LABELS[r.fault]}`,
-        action: { label: '重启', run: () => onRestart(r.id) },
+        actions: [
+          { label: '重启', run: () => onRestart(r.id), primary: true },
+          { label: '查看', run: () => onOpen(r.id) },
+        ],
       });
     } else if (r.health === 'degraded') {
       alerts.push({
         key: `deg-${r.id}`,
         level: 'warn',
         text: `${r.name}：控制面失联（进程在，RPC 读不到数据）`,
-        action: { label: '重启', run: () => onRestart(r.id) },
+        actions: [
+          { label: '重启', run: () => onRestart(r.id), primary: true },
+          { label: '查看', run: () => onOpen(r.id) },
+        ],
       });
     }
     if (r.conflict_count > 0) {
@@ -76,6 +84,7 @@ function buildAlerts(
         key: `conf-${r.id}`,
         level: 'warn',
         text: `${r.name}：虚拟 IP 与其它实例重复，启动必失败`,
+        actions: [{ label: '改地址', run: () => onOpen(r.id) }],
       });
     }
     if (r.state === 'running' && r.has_data && r.stale_ms > STALE_MS) {
@@ -83,6 +92,10 @@ function buildAlerts(
         key: `stale-${r.id}`,
         level: 'warn',
         text: `${r.name}：数据滞后 ${Math.round(r.stale_ms / 1000)} 秒`,
+        actions: [
+          { label: '重启', run: () => onRestart(r.id) },
+          { label: '查看', run: () => onOpen(r.id) },
+        ],
       });
     }
   }
@@ -91,7 +104,7 @@ function buildAlerts(
       key: 'elevated',
       level: 'warn',
       text: '未提权：TUN 组网需要管理员权限，启动会直接拒绝（E5001）',
-      action: { label: '以管理员重启', run: onRestartElevated },
+      actions: [{ label: '以管理员重启', run: onRestartElevated, primary: true }],
     });
   }
   // 错误优先：用户从上往下读，第一条应该是「现在就坏了的」。
@@ -134,8 +147,8 @@ export function DashboardView({
   }, [rows, filter]);
 
   const alerts = useMemo(
-    () => buildAlerts(rows, system, onRestart, onRestartElevated),
-    [rows, system, onRestart, onRestartElevated],
+    () => buildAlerts(rows, system, onOpen, onRestart, onRestartElevated),
+    [rows, system, onOpen, onRestart, onRestartElevated],
   );
 
   if (!view) {
@@ -166,7 +179,9 @@ export function DashboardView({
     <main className="dash">
       {error ? <div className="banner banner-error">刷新失败：{errorText(error)}</div> : null}
 
-      <section className="kpi-row">
+      {/* 滚动区只包上半部分：事件流要常驻底部，实例再多也不能把它挤出屏幕。 */}
+      <div className="dash-scroll">
+        <section className="kpi-row">
         <StatCard
           label="运行中"
           value={String(t.running)}
@@ -352,6 +367,9 @@ export function DashboardView({
           />
         ))}
       </section>
+      </div>
+
+      <EventFeed entries={view.recent ?? []} onOpen={onOpen} />
 
       <footer className="dash-foot">
         <span className="dim">

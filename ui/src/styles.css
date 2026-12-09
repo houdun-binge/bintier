@@ -1368,7 +1368,8 @@ button.danger:hover:not(:disabled) {
 .dash {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  /* 滚动交给 .dash-scroll：事件流与状态栏要钉在底部，不能跟着一起滚走。 */
+  overflow: hidden;
   padding: 14px 16px 0;
   display: flex;
   flex-direction: column;
@@ -1376,6 +1377,24 @@ button.danger:hover:not(:disabled) {
   background:
     radial-gradient(900px 360px at 16% -10%, rgba(75, 163, 255, 0.055), transparent 62%),
     radial-gradient(760px 320px at 92% -14%, rgba(61, 220, 151, 0.038), transparent 60%);
+}
+
+/* 上半部分的可滚动区（KPI → 告警 → 吞吐 → 实例网格）。
+ *
+ * `flex: 0 1 auto` 而不是 `1 1 auto`：实例少时不要让它撑出一块空白，
+ * 剩余高度留给事件流去填；实例多到装不下时它才收缩并出现滚动条。 */
+.dash-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* 滚动条出现时不贴边，否则会压住卡片右侧描边。 */
+  padding-right: 2px;
+  scrollbar-gutter: stable;
+  /* 底部渐隐：卡片被截断时给一个「下面还有」的视觉提示，而不是硬切一刀。 */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 
 /* -- KPI 行 -------------------------------------------------------------- */
@@ -1986,4 +2005,123 @@ button.danger:hover:not(:disabled) {
   .kpi-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* -- 事件流 ---------------------------------------------------------------
+ *
+ * 放在实例网格下方并 `flex: 1`：实例少时吃掉页面底部空白，
+ * 实例多时自己滚动（max-height），不把网格挤走。
+ */
+
+.dash-events {
+  /* 常驻底部并吃掉剩余高度：实例少时它把页面填满，实例多时它退到 96px 保底。
+     用 `1 1 auto` 而不是固定高，是为了避免「网格下方一块空白」这种观感。 */
+  flex: 1 1 auto;
+  min-height: 96px;
+  max-height: 220px;
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-events .panel-head {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.events {
+  list-style: none;
+  margin: 0;
+  padding: 3px 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.ev {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ev.is-link {
+  cursor: pointer;
+}
+
+.ev.is-link:hover {
+  background: rgba(75, 163, 255, 0.07);
+}
+
+.ev-time {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-bar {
+  flex: 0 0 2px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--grid);
+}
+
+.ev-bar-info {
+  background: #3a6f9e;
+}
+
+.ev-bar-warn {
+  background: rgba(240, 180, 41, 0.85);
+}
+
+.ev-bar-error {
+  background: var(--danger);
+}
+
+.ev-name {
+  flex: 0 0 auto;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.ev-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.ev-warn .ev-text {
+  color: #dcc194;
+}
+
+.ev-error .ev-text {
+  color: #e9a5a5;
+}
+
+.events-empty {
+  padding: 20px 14px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* `.alert-more` 从 div 变成了 button（可点击展开），需要把按钮默认样式压掉。 */
+button.alert-more {
+  width: 100%;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  padding: 7px 12px;
+}
+
+button.alert-more:hover {
+  border-color: #2a3a4d;
+  color: var(--text);
 }

@@ -8,6 +8,7 @@
 //! 串行反而是想要的语义（同一实例的 start/stop 天然互斥）。
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -27,8 +28,8 @@ use bin_state::{
 use crate::dto::{
     CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals, DashboardView,
     ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NodeView,
-    PreflightIssue, PreflightReport, RoutesView, RunningView, SystemView, TopologyView,
-    UpdateInstanceInput, VerifyView,
+    PreflightIssue, PreflightReport, RoutesView, RunningView, SystemView, TimelineEntry,
+    TopologyView, UpdateInstanceInput, VerifyView,
 };
 use crate::error::{code, IpcError};
 use crate::events::AppEvent;
@@ -48,6 +49,25 @@ const RPC_GRACE_MS: u64 = 3_000;
 /// 没有它，总览每 2s 会对 N 个实例各 spawn 一次 `easytier-cli`。
 const DASHBOARD_TTL_MS: u64 = 2_500;
 
+/// 事件流保留条数。200 条 ≈ 几天的启停与故障。
+const TIMELINE_KEEP: usize = 200;
+
+/// 总览一次返回多少条。够铺满一屏事件区即可，没必要把 200 条都推过去。
+const TIMELINE_RETURN: usize = 24;
+
+/// 事件流文件名（位于 `~/.bintier/`）。
+///
+/// **落盘而不是只放内存**：CLI 每次 `ipc call` 都是一个新进程，纯内存的
+/// 事件流下一次调用就没了；而「刚才谁把这个实例拉起来的」恰恰要靠它回答。
+/// 放盘上还能跨重启保留，顺带让桌面端看到 CLI 触发的事件。
+const TIMELINE_FILE: &str = "timeline.jsonl";
+
+/// 新建实例时顺延找空闲监听端口的上限。
+///
+/// 40 个够覆盖「一台机器上开了几十条隧道」；再多说明端口规划本身有问题，
+/// 与其猜一个更远、更难记的端口，不如停在 11010 让预检把冲突说清楚。
+const LISTENER_SCAN_SPAN: u16 = 40;
+
 pub struct Backend {
     inner: Mutex<Inner>,
     /// `true` = 分离式拉起（CLI）：内核不随本进程退出被 Job 收割。
@@ -66,6 +86,9 @@ struct Inner {
     /// 每个实例最近一次采样的字节来源。总览页要标「估算值」，
     /// 不能让前端拿 0 去猜——0 既可能是没流量，也可能是没数据。
     sources: BTreeMap<String, TrafficSource>,
+    /// 每个实例最近一次采样失败的错误码。同码只记一条：
+    /// 控制面失联时这里是 1Hz，不去重会把事件流刷成一片红。
+    fault_seen: BTreeMap<String, String>,
 }
 
 impl Backend {
@@ -90,6 +113,7 @@ impl Backend {
                 last_pushed: BTreeMap::new(),
                 started_at: BTreeMap::new(),
                 sources: BTreeMap::new(),
+                fault_seen: BTreeMap::new(),
             }),
         })
     }
@@ -98,6 +122,12 @@ impl Backend {
     pub fn from_env() -> Result<Self, IpcError> {
         let paths = BinPaths::resolve().map_err(IpcError::from)?;
         Self::new(paths)
+    }
+
+    /// 测试用：直接往事件流灌一条，走真实的 `record`（含环形截断）。
+    #[cfg(test)]
+    fn record_for_test(&self, text: &str) {
+        self.lock().record("info", "system", None, "test", text);
     }
 
     /// 中毒恢复：某个命令 panic 不应该让整个应用永久不可用。
@@ -208,6 +238,20 @@ impl Backend {
             .status(&created.id)
             .map_err(IpcError::from)?;
         let conflicts = detect_subnet_conflicts(&inner.mgr.list().unwrap_or_default());
+        inner.record(
+            "info",
+            "lifecycle",
+            Some(&created.id),
+            &created.name,
+            if created.kind == InstanceKind::Relay {
+                "新建实例（仅中转）".to_string()
+            } else {
+                format!(
+                    "新建实例 · {}",
+                    created.network.ipv4.as_deref().unwrap_or("虚拟地址由 DHCP 分配")
+                )
+            },
+        );
         Ok(inner.build_view(&created, &status, &conflicts))
     }
 
@@ -282,16 +326,21 @@ impl Backend {
 
         let status = inner.mgr.status(id).map_err(IpcError::from)?;
         let conflicts = detect_subnet_conflicts(&inner.mgr.list().unwrap_or_default());
+        inner.record("info", "lifecycle", Some(id), &cfg.name, "配置已更新");
         Ok(inner.build_view(&cfg, &status, &conflicts))
     }
 
     pub fn remove_instance(&self, id: &str) -> Result<(), IpcError> {
         let mut inner = self.lock();
+        // 名字要在删除前取：删完就查不到了，那条事件会变成无主语。
+        let name = inner.name_of(id);
         inner.mgr.remove(id).map_err(IpcError::from)?;
         inner.metrics.remove(id);
         inner.last_pushed.remove(id);
         inner.started_at.remove(id);
         inner.sources.remove(id);
+        inner.fault_seen.remove(id);
+        inner.record("warn", "lifecycle", Some(id), &name, "实例已删除");
         Ok(())
     }
 
@@ -310,18 +359,44 @@ impl Backend {
                     | FaultCode::KernelNotExecutable
                     | FaultCode::SecretUnavailable
                     | FaultCode::SubnetConflict
+                    | FaultCode::PortConflict
             )
         }) {
+            // 启动被拒也要留痕：用户过一会回来看事件流，得知道「点了启动但没起来」的原因。
+            let name = inner.name_of(id);
+            let text = format!("启动被拒：{} {}", fatal.code(), fatal.message());
+            inner.record("error", "fault", Some(id), &name, text);
             return Err(IpcError::fault(*fatal)
                 .with_detail(format!("preflight(`{id}`) reported {}", fatal.code())));
         }
 
         inner.mgr.forget_observations(id);
-        let st = inner.mgr.start(id, self.detach_children).map_err(IpcError::from)?;
+        let st = match inner.mgr.start(id, self.detach_children) {
+            Ok(st) => st,
+            Err(e) => {
+                let err = IpcError::from(e);
+                let name = inner.name_of(id);
+                let text = format!("启动失败：{} {}", err.code, err.message);
+                inner.record("error", "fault", Some(id), &name, text);
+                return Err(err);
+            }
+        };
         inner.metrics.insert(id.to_string(), MetricsRing::new(DEFAULT_CAPACITY));
         inner.last_pushed.insert(id.to_string(), st.clone());
         inner.started_at.insert(id.to_string(), now_ms());
-        inner.view(id)
+        inner.fault_seen.remove(id);
+        let view = inner.view(id)?;
+        let text = if view.kind == InstanceKind::Relay {
+            "已启动 · 仅中转".to_string()
+        } else {
+            format!(
+                "已启动 · {}",
+                view.ipv4.as_deref().unwrap_or("虚拟地址等待分配")
+            )
+        };
+        let name = view.name.clone();
+        inner.record("info", "lifecycle", Some(id), &name, text);
+        Ok(view)
     }
 
     pub fn stop_instance(&self, id: &str) -> Result<InstanceView, IpcError> {
@@ -334,8 +409,12 @@ impl Backend {
         inner.mgr.forget_observations(id);
         inner.started_at.remove(id);
         inner.sources.remove(id);
+        inner.fault_seen.remove(id);
         inner.last_pushed.insert(id.to_string(), st);
-        inner.view(id)
+        let view = inner.view(id)?;
+        let name = view.name.clone();
+        inner.record("info", "lifecycle", Some(id), &name, "已停止");
+        Ok(view)
     }
 
     pub fn restart_instance(&self, id: &str) -> Result<InstanceView, IpcError> {
@@ -530,11 +609,18 @@ impl Backend {
         }
 
         let totals = totals_of(&rows);
+        // 新→旧：前端直接顺序渲染，不用为「倒序」再排一次。
+        // 从盘上读，所以 CLI 另一个进程写下的事件这里也看得见。
+        let recent = read_timeline(
+            &inner.mgr.paths().base().join(TIMELINE_FILE),
+            TIMELINE_RETURN,
+        );
         Ok(DashboardView {
             generated_at_ms: now,
             instances: rows,
             totals,
             sampling,
+            recent,
         })
     }
 
@@ -596,6 +682,11 @@ impl Backend {
                 Ok(sample) => {
                     // 首次采样成功：结束启动宽限，下一轮起按常轨采集。
                     inner.started_at.remove(&id);
+                    // 之前失败过、现在能读了 —— 这是用户最想看到的一条。
+                    if inner.fault_seen.remove(&id).is_some() {
+                        let name = inner.name_of(&id);
+                        inner.record("info", "fault", Some(&id), &name, "采样恢复，控制面可读");
+                    }
                     inner.sources.insert(id.clone(), sample.traffic_source);
                     let tick = MetricsTick {
                         at_ms: now_ms(),
@@ -630,6 +721,7 @@ impl Backend {
                 }
                 Err(e) => {
                     let err = IpcError::from(e);
+                    inner.record_sample_fault(&id, &err);
                     // 控制面失联时状态会从 Running 变 Degraded，必须推。
                     inner.push_status(&id, &mut out);
                     out.push(AppEvent::Fault {
@@ -759,13 +851,88 @@ impl Inner {
         }
     }
 
-    /// 只在状态真的变了时推 —— 否则 1Hz 轮询会变成 1Hz 重渲染。
-    fn push_status(&mut self, id: &str, out: &mut Vec<AppEvent>) {        let Ok(status) = self.mgr.status(id) else {
-            return;
+    /// 追加一条事件到 `timeline.jsonl`。
+    ///
+    /// 写盘失败**绝不冒泡**：事件流是观测手段，不能因为它把启动/停止搞失败。
+    fn record(
+        &self,
+        level: &str,
+        kind: &str,
+        id: Option<&str>,
+        name: &str,
+        text: impl Into<String>,
+    ) {
+        let entry = TimelineEntry {
+            at_ms: now_ms(),
+            level: level.to_string(),
+            kind: kind.to_string(),
+            instance_id: id.map(str::to_string),
+            instance_name: name.to_string(),
+            text: text.into(),
         };
-        if self.last_pushed.get(id) == Some(&status) {
+        let path = self.mgr.paths().base().join(TIMELINE_FILE);
+        if let Err(e) = append_timeline(&path, &entry) {
+            eprintln!("[bintier] 事件流写入失败 {}: {e}", path.display());
+        }
+    }
+
+    /// 取实例名。查不到就退回 id —— 事件流宁可难看，也不能没有主语。
+    fn name_of(&self, id: &str) -> String {
+        self.mgr
+            .get(id)
+            .map(|c| c.name.clone())
+            .unwrap_or_else(|_| id.to_string())
+    }
+
+    /// 记录采样失败，同一错误码只记一次。
+    fn record_sample_fault(&mut self, id: &str, err: &IpcError) {
+        if self.fault_seen.get(id).is_some_and(|c| c == &err.code) {
             return;
         }
+        self.fault_seen.insert(id.to_string(), err.code.clone());
+        let name = self.name_of(id);
+        self.record(
+            "error",
+            "fault",
+            Some(id),
+            &name,
+            format!("{} {}", err.code, err.message),
+        );
+    }
+
+    /// 只在状态真的变了时推 —— 否则 1Hz 轮询会变成 1Hz 重渲染。
+    fn push_status(&mut self, id: &str, out: &mut Vec<AppEvent>) {
+        let Ok(status) = self.mgr.status(id) else {
+            return;
+        };
+        let prev = self.last_pushed.get(id).cloned();
+        if prev.as_ref() == Some(&status) {
+            return;
+        }
+
+        // 只把「用户看得懂的变化」写进事件流。pid / since / rpc_port 的抖动
+        // 属于内部字段，记进去就是噪音。
+        if let Some(prev) = &prev {
+            if prev.state != status.state {
+                let level = if status.state == InstanceState::Faulted {
+                    "error"
+                } else {
+                    "info"
+                };
+                let name = self.name_of(id);
+                let text = format!("{} → {}", prev.state.label(), status.state.label());
+                self.record(level, "lifecycle", Some(id), &name, text);
+            }
+            if prev.rpc_unreachable != status.rpc_unreachable {
+                let name = self.name_of(id);
+                if status.rpc_unreachable {
+                    self.record("warn", "fault", Some(id), &name, "控制面失联，RPC 无响应");
+                } else {
+                    self.record("info", "fault", Some(id), &name, "控制面已恢复");
+                }
+            }
+        }
+
         self.last_pushed.insert(id.to_string(), status.clone());
         if let Ok(view) = self.view(id) {
             out.push(AppEvent::Instance { view });
@@ -793,6 +960,50 @@ fn stale_of(now: u64, last_at: Option<u64>, running: bool) -> u64 {
         (true, Some(t)) => now.saturating_sub(t),
         _ => 0,
     }
+}
+
+/// 追加一条事件：读旧文件 → 截到 `TIMELINE_KEEP - 1` 行 → 追加新行 → 原子替换。
+///
+/// 每写一条重写整个文件，看起来笨，但换到两个好处：
+/// 文件**永远不会超过 200 行**（不靠定期清理），且进程被强杀不会留下半行
+/// （先写 `.tmp` 再 rename）。事件是人的节奏（几秒到几分钟一条），
+/// 一次 20KB 的重写完全不值得优化。
+fn append_timeline(path: &Path, entry: &TimelineEntry) -> std::io::Result<()> {
+    let line = serde_json::to_string(entry)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    let existing = std::fs::read_to_string(path).unwrap_or_default();
+    let mut lines: Vec<&str> = existing.lines().filter(|l| !l.trim().is_empty()).collect();
+    if lines.len() >= TIMELINE_KEEP {
+        let drop = lines.len() - (TIMELINE_KEEP - 1);
+        lines.drain(..drop);
+    }
+
+    let mut body = String::with_capacity(existing.len() + line.len() + 2);
+    for l in lines {
+        body.push_str(l);
+        body.push('\n');
+    }
+    body.push_str(&line);
+    body.push('\n');
+
+    // 同目录的 `.tmp` 与目标同卷，rename 才是原子的。
+    let tmp = path.with_extension("jsonl.tmp");
+    std::fs::write(&tmp, body)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// 读最近 `limit` 条，**新→旧**。
+///
+/// 文件不存在、某行损坏都当作「没有」，绝不能因为事件流把总览搞挂。
+fn read_timeline(path: &Path, limit: usize) -> Vec<TimelineEntry> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    text.lines()
+        .rev()
+        .filter_map(|l| serde_json::from_str::<TimelineEntry>(l.trim()).ok())
+        .take(limit)
+        .collect()
 }
 
 /// 远端链路计数。`Local` 不计入任何一项 —— 与 `diff_peers` 的口径保持一致，
@@ -949,8 +1160,19 @@ fn now_ms() -> u64 {
 }
 
 /// 供 UI 复用的默认监听端口，避免前端硬编码 11010。
+/// 新建实例对话框的默认监听端口。
+///
+/// 不能无脑返回 11010：多开实例时第二个实例一启动就撞端口，内核秒退成
+/// E2001「进程启动失败」，用户完全看不出是端口问题。这里顺延到第一个
+/// 空闲端口——包括已被别的软件占用的情况（探测会真的 bind 一次）。
 pub fn default_listeners() -> ListenersSection {
-    ListenersSection::default()
+    let mut l = ListenersSection::default();
+    if let Some(free) = bin_platform::first_free_port(l.tcp, LISTENER_SCAN_SPAN) {
+        // tcp/udp 用同一个端口号：内核两个协议都监听同一个号，分开给没有意义。
+        l.tcp = free;
+        l.udp = free;
+    }
+    l
 }
 
 impl std::fmt::Debug for Backend {
@@ -1277,14 +1499,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(base);
     }
 
+    /// 默认端口要避开已被占用的：否则第二个实例一启动就被内核秒退。
+    #[test]
+    fn default_listener_skips_busy_port() {
+        // 占住 11010（内核默认端口），模拟「第一个实例已经在跑」。
+        let held_tcp = std::net::TcpListener::bind(("0.0.0.0", 11010));
+        let l = default_listeners();
+
+        if held_tcp.is_ok() {
+            assert_ne!(l.tcp, 11010, "11010 已被占用，不能还推荐它");
+            assert_eq!(l.tcp, l.udp, "tcp/udp 用同一个端口号");
+            assert!(l.tcp >= 11010, "只能在默认端口之后顺延，不能倒退");
+        }
+        // 端口本来就空着（或系统不让绑）时，保持默认值即可。
+        drop(held_tcp);
+    }
+
     #[test]
     fn human_rate_scales() {
+        // 直接构造 Rate，避免依赖上面的端口探测结果。
         let (v, unit) = human_rate(Rate {
             tx_bps: 512,
             rx_bps: 1,
         });
-        assert_eq!(unit, "B/s");
         assert_eq!(v, 512.0);
+        assert_eq!(unit, "B/s");
 
         let (_, unit) = human_rate(Rate {
             tx_bps: 4096,
@@ -1379,8 +1618,7 @@ mod tests {
     }
 
     #[test]
-    fn dashboard_lists_stopped_instances_without_sampling() {
-        let (b, base) = backend();
+    fn dashboard_lists_stopped_instances_without_sampling() {        let (b, base) = backend();
         b.create_instance(input("a")).unwrap();
         b.create_instance(input("b")).unwrap();
 
@@ -1406,6 +1644,62 @@ mod tests {
         let d = b.dashboard(true).unwrap();
         assert!(d.instances.iter().all(|r| r.conflict_count == 1));
         assert_eq!(d.totals.conflicts, 2, "两个实例都参与冲突");
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn timeline_records_create_and_delete() {
+        let (b, base) = backend();
+        let v = b.create_instance(input("home-lan")).unwrap();
+
+        let d = b.dashboard(false).unwrap();
+        assert_eq!(d.recent.len(), 1);
+        assert_eq!(d.recent[0].instance_name, "home-lan");
+        assert!(d.recent[0].text.contains("新建实例"), "got {}", d.recent[0].text);
+
+        b.remove_instance(&v.id).unwrap();
+        let d = b.dashboard(false).unwrap();
+        assert_eq!(d.recent[0].text, "实例已删除");
+        // 删完仍要留名字，否则那条事件没有主语。
+        assert_eq!(d.recent[0].instance_name, "home-lan");
+        assert_eq!(d.recent[0].instance_id.as_deref(), Some(v.id.as_str()));
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn timeline_records_rejected_start() {
+        let (b, base) = backend();
+        let v = b.create_instance(input("home-lan")).unwrap();
+
+        // 临时数据目录里没有内核 → preflight 直接拒绝，事件流要留痕。
+        let err = b.start_instance(&v.id).unwrap_err();
+        assert_eq!(err.code, FaultCode::KernelMissing.code());
+
+        let d = b.dashboard(false).unwrap();
+        assert_eq!(d.recent[0].level, "error");
+        assert_eq!(d.recent[0].kind, "fault");
+        assert!(d.recent[0].text.contains("启动被拒"), "got {}", d.recent[0].text);
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn timeline_keeps_newest_first_and_caps_file() {
+        let (b, base) = backend();
+        for i in 0..(TIMELINE_KEEP + 40) {
+            b.record_for_test(&format!("e{i}"));
+        }
+
+        // 落盘版的核心不变量：文件行数有上限，不靠定期清理。
+        let path = base.join(TIMELINE_FILE);
+        let lines = std::fs::read_to_string(&path).unwrap().lines().count();
+        assert_eq!(lines, TIMELINE_KEEP, "文件不能无限增长");
+
+        let d = b.dashboard(true).unwrap();
+        assert_eq!(d.recent.len(), TIMELINE_RETURN, "总览只回最近一屏");
+        assert_eq!(d.recent[0].text, format!("e{}", TIMELINE_KEEP + 39), "新→旧");
 
         let _ = std::fs::remove_dir_all(base);
     }

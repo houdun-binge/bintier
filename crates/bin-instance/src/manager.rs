@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use bin_config::time::now_iso8601;
 use bin_config::{BinPaths, ConfigStore, InstanceConfig, InstanceKind, SecretRef, SecretStore};
 use bin_kernel::{KernelStore, KernelVersion};
-use bin_platform::{is_pid_alive, is_elevated, terminate_pid};
+use bin_platform::{is_pid_alive, is_elevated, port_bindable, terminate_pid};
 use bin_process::{LaunchPlan, LaunchSpec, LaunchedProcess, PortAllocator};
 use bin_rpc::{CliClient, RpcEndpoint};
 use bin_state::{diff_peers, FaultCode, InstanceState, InstanceStatus, PeerSnapshot, TopologyDiff};
@@ -421,38 +421,8 @@ impl InstanceManager {
                 .collect::<Vec<_>>()
                 .join("\n");
             let _ = self.ports.release(&cfg.id);
-            let hint = if log_tail.contains("Failed to create adapter")
-                || log_tail.contains("拒绝访问")
-                || log_tail.contains("0x80070005")
-            {
-                if is_elevated() {
-                    "虚拟网卡创建失败：检查 wintun.dll 是否完整，或清理残留虚拟网卡"
-                } else {
-                    "以管理员身份重新启动 BinTier 后再启动 TUN 实例"
-                }
-            } else {
-                "查看实例日志末尾定位崩溃原因"
-            };
-            let code = if log_tail.contains("Failed to create adapter")
-                || log_tail.contains("拒绝访问")
-                || log_tail.contains("0x80070005")
-            {
-                if is_elevated() {
-                    FaultCode::TunNameInUse
-                } else {
-                    FaultCode::PermissionRequired
-                }
-            } else if log_tail.to_lowercase().contains("address already in use")
-                || log_tail.contains("Only one usage of each socket address")
-            {
-                FaultCode::PortConflict
-            } else {
-                FaultCode::LaunchFailed
-            };
-            return Err(InstanceError::Preflight {
-                code,
-                hint: format!("{hint}（exit={exit}）"),
-            });
+            let (code, hint) = classify_early_exit(&log_tail, is_elevated(), exit);
+            return Err(InstanceError::Preflight { code, hint });
         }
 
         status.pid = Some(proc.pid());
@@ -710,7 +680,42 @@ impl InstanceManager {
             }
         }
 
+        // 端口冲突必须自己拦：内核秒退后只会留下 E2001「进程启动失败」，
+        // 用户看到的是「点启动没反应」，看不出是端口撞了。
+        if self.effective_running(id).is_none() && self.listener_port_taken(&cfg) {
+            issues.push(FaultCode::PortConflict);
+        }
+
         Ok(issues)
+    }
+
+    /// 监听端口是否被「另一个运行中的实例」或本机其它进程占用。
+    ///
+    /// 两级判断：先查自己的实例表（准且能给出交叉提示），再探系统端口
+    /// （覆盖「被别的软件占了」这种情况）。`0` 表示关闭监听，不算占用。
+    fn listener_port_taken(&self, cfg: &InstanceConfig) -> bool {
+        let mine: Vec<u16> = [cfg.listeners.tcp, cfg.listeners.udp, cfg.listeners.wg]
+            .into_iter()
+            .filter(|p| *p != 0)
+            .collect();
+        if mine.is_empty() {
+            return false;
+        }
+
+        if let Ok(all) = self.store.list_instances() {
+            for other in all.iter().filter(|o| o.id != cfg.id) {
+                // 只有真的在跑的实例才持着端口；已停止的不算冲突。
+                if self.effective_running(&other.id).is_none() {
+                    continue;
+                }
+                let theirs = [other.listeners.tcp, other.listeners.udp, other.listeners.wg];
+                if mine.iter().any(|p| theirs.contains(p)) {
+                    return true;
+                }
+            }
+        }
+
+        mine.iter().any(|p| !port_bindable(*p))
     }
 
     fn status_or_new(&self, cfg: &InstanceConfig) -> InstanceStatus {
@@ -746,6 +751,74 @@ fn log_stamp(now: &str) -> String {
     now.chars()
         .filter(|c| c.is_ascii_alphanumeric())
         .collect::<String>()
+}
+
+/// 秒退归因：把内核日志末尾翻成「故障码 + 一句可执行的下一步」。
+///
+/// 只读末尾十几行 —— 秒退时日志本来就短，读全量不会多出信息。
+/// 单独抽成函数是为了能脱离进程启动做单测：这段文案用户会反复看到，
+/// 判断错了比崩溃更难被发现。
+///
+/// `exit` 收 `Display` 而不是具体类型，`std::process::ExitStatus` 与测试里的
+/// 裸数字都能直接传，不必为可测性多套一层转换。
+fn classify_early_exit(
+    log_tail: &str,
+    elevated: bool,
+    exit: impl std::fmt::Display,
+) -> (FaultCode, String) {
+    // 1) 虚拟网卡建不出来：TUN 实例最典型的秒退原因。
+    if log_tail.contains("Failed to create adapter")
+        || log_tail.contains("拒绝访问")
+        || log_tail.contains("0x80070005")
+    {
+        let (code, hint) = if elevated {
+            (
+                FaultCode::TunNameInUse,
+                "虚拟网卡创建失败：检查 wintun.dll 是否完整，或清理残留虚拟网卡",
+            )
+        } else {
+            (
+                FaultCode::PermissionRequired,
+                "以管理员身份重新启动 BinTier 后再启动 TUN 实例",
+            )
+        };
+        return (code, format!("{hint}（exit={exit}）"));
+    }
+
+    // 2) 监听端口被占。中英文系统的文案不同，但 Windows 错误码 10048 是稳定的，
+    //    所以除了英文原文再认 10048 与 `failed to listen` 这个固定前缀。
+    let low = log_tail.to_lowercase();
+    if low.contains("failed to listen")
+        || low.contains("os error 10048")
+        || low.contains("address already in use")
+        || low.contains("only one usage of each socket address")
+    {
+        let hint = match listen_target(log_tail) {
+            Some(addr) => format!("监听地址 {addr} 已被占用，在实例设置里换一个端口"),
+            None => "监听端口已被占用，在实例设置里换一个端口".to_string(),
+        };
+        return (FaultCode::PortConflict, format!("{hint}（exit={exit}）"));
+    }
+
+    (
+        FaultCode::LaunchFailed,
+        format!("查看实例日志末尾定位崩溃原因（exit={exit}）"),
+    )
+}
+
+/// 从 `failed to listen on tcp://0.0.0.0:11010` 里把监听地址抠出来。
+///
+/// 抠不到就返回 `None` —— 提示语退化成通用句子，绝不编造端口号。
+fn listen_target(log_tail: &str) -> Option<String> {
+    let line = log_tail.lines().find(|l| l.contains("failed to listen on"))?;
+    let addr = line.split("failed to listen on").nth(1)?;
+    let addr = addr.split_whitespace().next()?;
+    let addr = addr.trim_end_matches([',', '.', ')']);
+    if addr.is_empty() {
+        None
+    } else {
+        Some(addr.to_string())
+    }
 }
 
 #[cfg(test)]
@@ -930,5 +1003,56 @@ mod tests {
         let s = log_stamp("2026-12-08T11:40:00Z");
         assert!(!s.contains(':'));
         assert_eq!(s, "20261208T114000Z");
+    }
+
+    // -- 秒退归因 ---------------------------------------------------------
+    //
+    // 下面的日志片段取自真机（`core-20261209T053729Z.log`），
+    // 中文 Windows 的错误文案就长这样——照英文文案去匹配会漏。
+
+    const PORT_BUSY_LOG: &str = "\
+2026-12-09T13:37:29.3997062+08:00 ERROR CORE: instance 34c112e1 stopped error=anyhow error: failed to listen on tcp://0.0.0.0:11010
+
+Caused by:
+    0: failed to listen on tcp://0.0.0.0:11010
+    1: io error: 通常每个套接字地址(协议/网络地址/端口)只允许使用一次。 (os error 10048)";
+
+    #[test]
+    fn port_busy_log_maps_to_e2002_with_address() {
+        let (code, hint) = classify_early_exit(PORT_BUSY_LOG, false, 1);
+        assert_eq!(code, FaultCode::PortConflict);
+        assert_eq!(code.code(), "E2002");
+        assert!(
+            hint.contains("tcp://0.0.0.0:11010"),
+            "提示里要带上具体地址，否则用户还得自己翻日志：{hint}"
+        );
+        assert!(hint.contains("exit=1"), "要保留退出码：{hint}");
+    }
+
+    #[test]
+    fn adapter_failure_still_wins_over_port_check() {
+        // 两种特征同时出现时，虚拟网卡失败更接近根因（端口只是它的下游表现）。
+        let log = format!("{PORT_BUSY_LOG}\nERROR CORE: Failed to create adapter");
+        let (code, _) = classify_early_exit(&log, false, 1);
+        assert_eq!(code, FaultCode::PermissionRequired);
+
+        let (code, _) = classify_early_exit(&log, true, 1);
+        assert_eq!(code, FaultCode::TunNameInUse);
+    }
+
+    #[test]
+    fn unknown_crash_stays_e2001() {
+        let (code, hint) = classify_early_exit("panic: something odd", false, 3);
+        assert_eq!(code, FaultCode::LaunchFailed);
+        assert!(hint.contains("日志"), "未知崩溃要引导去看日志：{hint}");
+    }
+
+    #[test]
+    fn listen_target_is_not_invented() {
+        assert_eq!(
+            listen_target(PORT_BUSY_LOG).as_deref(),
+            Some("tcp://0.0.0.0:11010")
+        );
+        assert_eq!(listen_target("no address here"), None);
     }
 }

@@ -303,9 +303,15 @@ mod tests {
     fn listener_defaults_exposes_ports_without_frontend_hardcoding() {
         let (b, base) = backend();
         let v = dispatch(&b, "listener_defaults", json!({})).unwrap();
-        assert_eq!(v["tcp"], 11010);
-        assert_eq!(v["udp"], 11010);
-        assert_eq!(v["wg"], 0);
+
+        // 端口不能写死断言：默认值会顺延到第一个空闲端口（多开实例时 11010 常被占）。
+        // 真正要保证的是「前端不用自己编端口」这件事，以及这几个不变量。
+        let tcp = v["tcp"].as_u64().expect("tcp 必须是数字");
+        assert!(tcp >= 11010, "只能在默认端口之后顺延：{tcp}");
+        assert_eq!(v["udp"].as_u64(), Some(tcp), "tcp/udp 用同一个端口号");
+        assert_eq!(v["wg"].as_u64(), Some(0), "wg 默认关闭");
+        assert_eq!(v["ws"], json!(false));
+
         let _ = std::fs::remove_dir_all(base);
     }
 

@@ -5,8 +5,10 @@
 
 pub mod error;
 pub mod job;
+pub mod net;
 pub mod privilege;
 
 pub use error::{PlatformError, Result};
 pub use job::{is_pid_alive, terminate_pid, ProcessJob};
+pub use net::{first_free_port, port_bindable};
 pub use privilege::{is_elevated, relaunch_elevated, require_elevated};
