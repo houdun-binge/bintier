@@ -7,3 +7,4 @@ dist/
 .workbuddy/tmp/
 *.pdb
 *.tsbuildinfo
+.workbuddy/
