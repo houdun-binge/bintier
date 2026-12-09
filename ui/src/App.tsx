@@ -10,6 +10,7 @@ import { TrafficChart } from './components/TrafficChart';
 import { PeerList } from './components/PeerList';
 import { DashboardView } from './views/DashboardView';
 import { useDashboard } from './hooks/useDashboard';
+import appIcon from './assets/app-icon.png';
 import { encodeShare } from './share';
 import { applyDiff } from './topology';
 import type {
@@ -427,7 +428,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="logo" aria-hidden />
+          <img className="logo" src={appIcon} alt="" aria-hidden draggable={false} />
           <div>
             <div className="brand-name">BinTier</div>
             <div className="brand-sub">
