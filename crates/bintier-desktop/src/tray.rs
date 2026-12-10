@@ -5,16 +5,26 @@
 //!
 //! 左键直接唤起窗口而不是弹菜单——Windows 上托盘图标的左键就是「打开」，
 //! 弹菜单是 macOS 的习惯，照搬过来每次都要多点一次。
+//!
+//! 菜单里的实例条目是**动态**的：运行中的实例给「停止」，停着的给「启动」，
+//! 让用户不开主窗就能启停组网。后台线程每 2 秒重建一次菜单，兜住「在 UI 里
+//! 启停、托盘菜单还没刷新」的窗口期；启停动作本身在独立线程里跑，不阻塞
+//! 事件循环，失败时把主窗亮出来——错误详情（比如 TUN 提权 E5001）只有 UI 有。
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, WindowEvent};
+
+use crate::AppState;
 
 const TRAY_ID: &str = "main";
 const TIP_IDLE: &str = "BinTier · EasyTier 组网管理";
 const TIP_HIDDEN: &str = "BinTier · 仍在后台运行，右键可退出";
+const REFRESH_INTERVAL: Duration = Duration::from_secs(2);
 
 /// 「真的要退出」标志。
 ///
@@ -37,26 +47,148 @@ fn tray_id() -> tauri::tray::TrayIconId {
     TRAY_ID.into()
 }
 
-/// 建托盘：图标 + 菜单 + 左键唤起。
-pub fn build(app: &AppHandle) -> tauri::Result<()> {
+/// 托盘实例条目的动作前缀。
+const ACT_START: &str = "start";
+const ACT_STOP: &str = "stop";
+
+/// 把菜单项 id 拆回 `(动作, 实例 id)`。普通条目（show/quit）返回 None。
+fn parse_menu_id(id: &str) -> Option<(&str, &str)> {
+    let (action, instance_id) = id.split_once(':')?;
+    matches!(action, ACT_START | ACT_STOP).then_some((action, instance_id))
+}
+
+/// 当前实例清单（id、名称、是否运行中），供菜单与提示语共用。
+fn instance_entries(app: &AppHandle) -> Vec<(String, String, bool)> {
+    let Some(state) = app.try_state::<AppState>() else {
+        return Vec::new();
+    };
+    state
+        .backend
+        .list_instances()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| (i.id, i.name, i.running.is_some()))
+        .collect()
+}
+
+/// 重建托盘菜单。返回菜单与运行中实例数。
+fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<tauri::Wry>, usize)> {
     let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出 BinTier", true, None::<&str>)?;
-    let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&show, &sep, &quit])?;
+    let head_sep = PredefinedMenuItem::separator(app)?;
+    let tail_sep = PredefinedMenuItem::separator(app)?;
+
+    let entries = instance_entries(app);
+    let running_count = entries.iter().filter(|(_, _, r)| *r).count();
+
+    let mut items: Vec<Box<dyn IsMenuItem<tauri::Wry>>> = vec![
+        Box::new(show),
+        Box::new(head_sep),
+    ];
+    if entries.is_empty() {
+        // 占位条目置灰，让用户知道这里应该有东西而不是菜单断了。
+        let empty = MenuItem::with_id(app, "no-instance", "（暂无实例）", false, None::<&str>)?;
+        items.push(Box::new(empty));
+    }
+    for (id, name, running) in &entries {
+        let (action, label) = if *running {
+            (ACT_STOP, format!("⏹ 停止 · {name}"))
+        } else {
+            (ACT_START, format!("▶ 启动 · {name}"))
+        };
+        let item = MenuItem::with_id(app, format!("{action}:{id}"), label, true, None::<&str>)?;
+        items.push(Box::new(item));
+    }
+    items.push(Box::new(tail_sep));
+    items.push(Box::new(quit));
+
+    let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|b| &**b).collect();
+    let menu = Menu::with_items(app, &refs)?;
+    Ok((menu, running_count))
+}
+
+/// 重建菜单并按需更新提示语。
+///
+/// 提示语只在主窗可见时更新：窗口隐藏后 TIP_HIDDEN 是唯一在告诉用户
+/// 「程序还活着」的东西，不能被周期刷新冲掉。
+pub fn refresh(app: &AppHandle) {
+    let (menu, running) = match build_menu(app) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("托盘菜单刷新失败：{e}");
+            return;
+        }
+    };
+    if let Some(tray) = app.tray_by_id(&tray_id()) {
+        let _ = tray.set_menu(Some(menu));
+        let visible = app
+            .get_webview_window("main")
+            .and_then(|w| w.is_visible().ok())
+            .unwrap_or(false);
+        if visible {
+            let tip = if running > 0 {
+                format!("BinTier · {running} 个实例运行中")
+            } else {
+                TIP_IDLE.to_string()
+            };
+            let _ = tray.set_tooltip(Some(tip));
+        }
+    }
+}
+
+/// 托盘菜单触发的实例启停。动作在后台线程执行：起内核不是瞬时操作，
+/// 阻塞菜单回调会把整个事件循环卡住。
+fn handle_instance_action(app: &AppHandle, action: &str, instance_id: &str) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let backend = Arc::clone(&state.backend);
+    let app = app.clone();
+    let action = action.to_string();
+    let instance_id = instance_id.to_string();
+    std::thread::spawn(move || {
+        let result = match action.as_str() {
+            ACT_START => backend.start_instance(&instance_id),
+            ACT_STOP => backend.stop_instance(&instance_id),
+            _ => return,
+        };
+        if let Err(e) = &result {
+            eprintln!("托盘{}实例失败：{e}", if action == ACT_START { "启动" } else { "停止" });
+        }
+        // 不等下个周期，立刻反映新状态。
+        refresh(&app);
+        // 启动失败（典型：TUN 未提权 E5001）要把主窗亮出来，
+        // 错误详情和提权重启入口都在 UI 里，托盘没有地方展示。
+        if action == ACT_START && result.is_err() {
+            reveal(&app);
+        }
+    });
+}
+
+/// 建托盘：图标 + 菜单 + 左键唤起 + 周期刷新线程。
+pub fn build(app: &AppHandle) -> tauri::Result<()> {
+    let (menu, _) = build_menu(app)?;
 
     let mut builder = TrayIconBuilder::with_id(tray_id())
         .tooltip(TIP_IDLE)
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, e| match e.id.as_ref() {
-            "show" => reveal(app),
-            "quit" => {
-                if let Some(f) = app.try_state::<QuitFlag>() {
-                    f.set();
+        .on_menu_event(|app, e| {
+            let id = e.id.as_ref();
+            match id {
+                "show" => reveal(app),
+                "quit" => {
+                    if let Some(f) = app.try_state::<QuitFlag>() {
+                        f.set();
+                    }
+                    app.exit(0);
                 }
-                app.exit(0);
+                _ => {
+                    if let Some((action, instance_id)) = parse_menu_id(id) {
+                        handle_instance_action(app, action, instance_id);
+                    }
+                }
             }
-            _ => {}
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -78,6 +210,13 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     }
 
     builder.build(app)?;
+
+    // 周期刷新：UI 里启停实例后托盘菜单最多滞后 2 秒。进程退出时线程随进程消亡。
+    let handle = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(REFRESH_INTERVAL);
+        refresh(&handle);
+    });
     Ok(())
 }
 
@@ -124,7 +263,7 @@ pub fn hook_close(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::QuitFlag;
+    use super::{parse_menu_id, QuitFlag, ACT_START, ACT_STOP};
 
     /// 默认值必须是「不退出」。
     ///
@@ -136,5 +275,30 @@ mod tests {
         assert!(!f.is_set(), "默认必须是 false，否则点 X 会直接杀掉进程");
         f.set();
         assert!(f.is_set());
+    }
+
+    #[test]
+    fn menu_id_parses_into_action_and_instance() {
+        let id = format!("{ACT_START}:0197abcd-1234-5678-9abc-def012345678");
+        let (action, instance) = parse_menu_id(&id).expect("实例菜单项必须能解析");
+        assert_eq!(action, ACT_START);
+        assert_eq!(instance, "0197abcd-1234-5678-9abc-def012345678");
+
+        let id = format!("{ACT_STOP}:xyz");
+        let (action, instance) = parse_menu_id(&id).expect("实例菜单项必须能解析");
+        assert_eq!(action, ACT_STOP);
+        assert_eq!(instance, "xyz");
+    }
+
+    /// show / quit 这类普通条目绝不能被当成实例动作，
+    /// 否则点「退出」会去启动一个叫 "quit" 的实例。
+    #[test]
+    fn plain_menu_ids_are_not_instance_actions() {
+        assert!(parse_menu_id("show").is_none());
+        assert!(parse_menu_id("quit").is_none());
+        assert!(parse_menu_id("no-instance").is_none());
+        // 未知动作前缀同样拒绝，防止未来加条目时误触发启停。
+        assert!(parse_menu_id("remove:some-id").is_none());
+        assert!(parse_menu_id(":").is_none());
     }
 }
