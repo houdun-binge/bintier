@@ -19,6 +19,7 @@ exclude = ["crates/bintier-desktop"]
 
 [workspace.package]
 version = "1.0.0"
+license = "MIT"
 edition = "2021"
 rust-version = "1.80"
 
