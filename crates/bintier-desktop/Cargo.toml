@@ -3,7 +3,7 @@ name = "bintier-desktop"
 version = "1.0.0"
 edition = "2021"
 rust-version = "1.80"
-license = "MIT"
+license = "Apache-2.0"
 description = "BinTier 桌面端（Tauri 2 外壳，命令层在 bin-ipc）"
 
 # 独立 workspace：Tauri 官方只支持 MSVC 工具链，不能和根 workspace
