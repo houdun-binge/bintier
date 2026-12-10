@@ -14,6 +14,7 @@ import type {
   KernelView,
   NodeInfo,
   RouteInfo,
+  ServerView,
   TopologyView,
 } from './types';
 
@@ -272,6 +273,27 @@ export function createMockBridge() {
 
   /** 网络档案只活在内存里：刷新页面等于换一台干净的机器。 */
   const mockNetworks = new Map<string, { note: string; cidr: string | null }>();
+  /** 服务器节点地址簿（demo 数据：两条常见形态）。 */
+  let mockServers: ServerView[] = [
+    {
+      id: 'srv-demo-1',
+      name: '公共节点',
+      addr: 'tcp://public.easytier.cn:11010',
+      note: '官方公共服务器，免费可用',
+      created_at: '2026-12-10T08:00:00Z',
+      updated_at: '2026-12-10T08:00:00Z',
+    },
+    {
+      id: 'srv-demo-2',
+      name: '家里 NAS 中继',
+      addr: 'tcp://nas.example.com:11010',
+      note: '千兆宽带，家里场景首选',
+      created_at: '2026-12-10T08:05:00Z',
+      updated_at: '2026-12-10T08:05:00Z',
+    },
+  ];
+  const sortServers = () =>
+    mockServers.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
   const ensureTimer = () => {
     if (timer !== undefined) return;
@@ -337,6 +359,53 @@ export function createMockBridge() {
           cidr: (input.cidr ?? '').trim() || null,
         });
         return call('list_networks', args) as T;
+      }
+
+      case 'list_servers':
+        return [...mockServers] as unknown as T;
+
+      case 'add_server': {
+        const input = (args?.input ?? {}) as { name?: string; addr?: string; note?: string };
+        const name = (input.name ?? '').trim();
+        const addr = (input.addr ?? '').trim();
+        if (!name) throw new Error('B0001: 服务器名不能为空');
+        if (!addr.includes('://')) throw new Error('B0001: 地址要写成 tcp://主机:端口');
+        if (mockServers.some((s) => s.name === name))
+          throw new Error('B0001: 同名服务器已存在');
+        const now = new Date().toISOString();
+        mockServers.push({
+          id: `srv-${Math.random().toString(36).slice(2, 10)}`,
+          name,
+          addr,
+          note: (input.note ?? '').trim(),
+          created_at: now,
+          updated_at: now,
+        });
+        sortServers();
+        return [...mockServers] as unknown as T;
+      }
+
+      case 'update_server': {
+        const id = (args?.serverId ?? '') as string;
+        const input = (args?.input ?? {}) as { name?: string; addr?: string; note?: string };
+        const found = mockServers.find((s) => s.id === id);
+        if (!found) throw new Error('B0001: 服务器不存在');
+        const name = (input.name ?? '').trim();
+        if (mockServers.some((s) => s.id !== id && s.name === name))
+          throw new Error('B0001: 同名服务器已存在');
+        found.name = name;
+        found.addr = (input.addr ?? '').trim();
+        found.note = (input.note ?? '').trim();
+        found.updated_at = new Date().toISOString();
+        sortServers();
+        return [...mockServers] as unknown as T;
+      }
+
+      case 'remove_server': {
+        const id = (args?.serverId ?? '') as string;
+        if (!mockServers.some((s) => s.id === id)) throw new Error('B0001: 服务器不存在');
+        mockServers = mockServers.filter((s) => s.id !== id);
+        return [...mockServers] as unknown as T;
       }
 
       case 'purge_events':

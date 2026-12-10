@@ -32,6 +32,10 @@ pub const COMMANDS: &[&str] = &[
     "purge_events",
     "list_networks",
     "upsert_network",
+    "list_servers",
+    "add_server",
+    "update_server",
+    "remove_server",
     "listener_defaults",
     "list_instances",
     "get_instance",
@@ -70,6 +74,10 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
         "purge_events" => out(backend.purge_events()?),
         "list_networks" => out(backend.networks()?),
         "upsert_network" => out(backend.upsert_network(req(&args, "input")?)?),
+        "list_servers" => out(backend.servers()?),
+        "add_server" => out(backend.add_server(req(&args, "input")?)?),
+        "update_server" => out(backend.update_server(&req_str(&args, "serverId")?, req(&args, "input")?)?),
+        "remove_server" => out(backend.remove_server(&req_str(&args, "serverId")?)?),
 
         // -- 实例查询 -----------------------------------------------------
         "list_instances" => out(backend.list_instances()?),

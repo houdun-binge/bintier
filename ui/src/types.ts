@@ -440,6 +440,32 @@ export interface UpsertNetworkInput {
   cidr: string | null;
 }
 
+/** 一条服务器节点（对端地址簿），「服务器」页维护，实例对话框可直接引用。 */
+export interface ServerView {
+  id: string;
+  /** 显示名，全局唯一。 */
+  name: string;
+  /** 对端地址，形如 `tcp://host:port`。 */
+  addr: string;
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 新增服务器节点。`note` 可空。 */
+export interface AddServerInput {
+  name: string;
+  addr: string;
+  note: string;
+}
+
+/** 更新服务器节点（全量替换；`note` 空串即清空）。 */
+export interface UpdateServerInput {
+  name: string;
+  addr: string;
+  note: string;
+}
+
 export type TimelineLevel = 'info' | 'warn' | 'error';
 export type TimelineKind = 'lifecycle' | 'fault' | 'system';
 

@@ -454,6 +454,39 @@ pub struct UpsertNetworkInput {
     pub cidr: Option<String>,
 }
 
+/// 一条服务器节点档案（对端地址簿）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerView {
+    pub id: String,
+    pub name: String,
+    /// 对端地址，形如 `tcp://host:port`。
+    pub addr: String,
+    #[serde(default)]
+    pub note: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// 新增服务器节点。备注可空。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AddServerInput {
+    /// 显示名，全局唯一（重名报错）。
+    pub name: String,
+    /// 对端地址，形如 `tcp://host:port`。
+    pub addr: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// 更新服务器节点（全量替换字段；`note` 空串即清空）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateServerInput {
+    pub name: String,
+    pub addr: String,
+    #[serde(default)]
+    pub note: String,
+}
+
 // ---------------------------------------------------------------------------
 // 系统
 // ---------------------------------------------------------------------------

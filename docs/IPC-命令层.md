@@ -9,7 +9,7 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
                                                     错误统一为 IpcError{code,message,hint,detail}
 ```
 
-- 名字表：`bin_ipc::COMMANDS`（27 条）
+- 名字表：`bin_ipc::COMMANDS`（31 条）
 - JSON 路由：`bin_ipc::dispatch(backend, name, args)`
 - Tauri 薄壳：`crates/bintier-desktop/src/commands.rs`（1–3 行/条，只做类型映射）
 - CLI 入口：`bintier-cli ipc call <name> '<json>'`（走 `dispatch`，与前端同一条路径）
@@ -33,6 +33,10 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
 | `listener_defaults` | — | `ListenersSection` | — |
 | `list_networks` | — | `NetworkView[]` | — |
 | `upsert_network` | `input: UpsertNetworkInput` | `NetworkView[]`（整表） | `B1005` |
+| `list_servers` | — | `ServerView[]` | — |
+| `add_server` | `input: AddServerInput` | `ServerView[]`（整表） | `B1005` |
+| `update_server` | `serverId` + `input: UpdateServerInput` | `ServerView[]`（整表） | `B1005` |
+| `remove_server` | `serverId` | `ServerView[]`（整表） | — |
 | `purge_events` | — | `PurgeEventsView` | — |
 | `list_instances` | — | `InstanceView[]` | — |
 | `get_instance` | `instanceId` | `InstanceView` | `B1004` |
@@ -114,6 +118,12 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
   规划网段，**不参与 `core.toml` 生成**，因此运行中也能改，不需要先停实例。主键是网络名：
   改实例的网络名等于换了一个网络，旧档案留在盘上（再建同名网络时备注会回来）；
   `list_networks` 只返回至少有一个实例的网络，所以不会在侧栏留一个点进去是空的行。
+
+- **`add/update/remove_server` 是实例的对端地址簿。** 档案（`servers.bin.toml`）按 **id** 主键、
+  名字全局唯一，只存「名字 + `tcp://host:port` 地址 + 备注」，**不参与 `core.toml` 生成**——
+  选了哪个地址是实例自己的 `peers` 字段（编辑时从下拉快选，落进实例配置后与地址簿解耦），
+  删除地址簿条目不影响已填进实例的地址。地址只做形态校验（`scheme://host[:port]`），
+  连通性由内核报错。四个命令都返回刷新后的整张列表，前端直接整体替换。
 
 - **`purge_events` 不提供「全部清空」。** 它只删 `instance_id` 指向已删除实例的事件。
   原因：卡片上的「x 分钟前停止」只有事件流这一个可信来源（`status.since` 跨进程会被填成

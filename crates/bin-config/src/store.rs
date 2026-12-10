@@ -7,6 +7,7 @@ use crate::network::{normalize_cidr, NetworkBook, NetworkProfile, NETWORK_SCHEMA
 use crate::paths::{BinPaths, INSTANCE_FILE};
 use crate::render::build_core_toml;
 use crate::schema::{GlobalConfig, InstanceConfig};
+use crate::server::{ServerBook, ServerProfile, SERVER_SCHEMA_VERSION};
 use crate::time::now_iso8601;
 
 /// 配置仓储。所有落盘都走这里，便于统一加锁、审计、原子写。
@@ -199,6 +200,106 @@ impl ConfigStore {
         let body = toml::to_string_pretty(&book)?;
         atomic_write(&self.paths.networks_file(), &body)?;
         Ok(profile)
+    }
+
+    // -- 服务器节点档案 ------------------------------------------------------
+
+    /// 读全部服务器档案。文件不存在返回空表（**不创建文件**：读操作不该有副作用）。
+    pub fn servers(&self) -> Result<Vec<ServerProfile>> {
+        let path = self.paths.servers_file();
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let book: ServerBook = toml::from_str(&read_to_string(&path)?)
+            .map_err(|source| ConfigError::Parse { path, source })?;
+        book.validate()?;
+        Ok(book.servers)
+    }
+
+    /// 新增一条服务器档案（名字查重）。`note` 传空串 = 无备注。
+    pub fn add_server(&self, name: &str, addr: &str, note: &str) -> Result<ServerProfile> {
+        self.paths.ensure_layout()?;
+        let mut book = self.server_book()?;
+        if book.find_by_name(name.trim()).is_some() {
+            return Err(ConfigError::validation(
+                "server.name",
+                format!("server name already exists: `{}`", name.trim()),
+            ));
+        }
+        let mut profile = ServerProfile::new(name, addr);
+        profile.note = note.trim().to_string();
+        profile.validate()?;
+        book.servers.push(profile.clone());
+        self.save_server_book(book)?;
+        Ok(profile)
+    }
+
+    /// 按 id 更新一条档案。名字改给自己以外的人要查重；`note` 传空串 = 清空备注。
+    pub fn update_server(
+        &self,
+        id: &str,
+        name: &str,
+        addr: &str,
+        note: &str,
+    ) -> Result<ServerProfile> {
+        self.paths.ensure_layout()?;
+        let mut book = self.server_book()?;
+        let profile = book.get(id).ok_or_else(|| {
+            ConfigError::Other(format!("server not found: {id}"))
+        })?;
+        let clash = book
+            .servers
+            .iter()
+            .any(|s| s.id != id && s.name == name.trim());
+        if clash {
+            return Err(ConfigError::validation(
+                "server.name",
+                format!("server name already exists: `{}`", name.trim()),
+            ));
+        }
+        let mut updated = profile.clone();
+        updated.name = name.trim().to_string();
+        updated.addr = addr.trim().to_string();
+        updated.note = note.trim().to_string();
+        updated.updated_at = now_iso8601();
+        updated.validate()?;
+        *book.servers.iter_mut().find(|s| s.id == id).unwrap() = updated.clone();
+        self.save_server_book(book)?;
+        Ok(updated)
+    }
+
+    /// 按 id 删除档案。不存在则报错。
+    pub fn delete_server(&self, id: &str) -> Result<()> {
+        self.paths.ensure_layout()?;
+        let mut book = self.server_book()?;
+        let before = book.servers.len();
+        book.servers.retain(|s| s.id != id);
+        if book.servers.len() == before {
+            return Err(ConfigError::Other(format!("server not found: {id}")));
+        }
+        self.save_server_book(book)
+    }
+
+    fn server_book(&self) -> Result<ServerBook> {
+        let mut book = ServerBook {
+            schema_version: SERVER_SCHEMA_VERSION,
+            servers: self.servers()?,
+        };
+        // 已有账本若损坏（schema 不符等），在写路径上提前报错而不是落半截。
+        book.validate()?;
+        Ok(book)
+    }
+
+    fn save_server_book(&self, book: ServerBook) -> Result<()> {
+        book.validate()?;
+        let mut servers = book.servers;
+        servers.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+        let book = ServerBook {
+            schema_version: SERVER_SCHEMA_VERSION,
+            servers,
+        };
+        let body = toml::to_string_pretty(&book)?;
+        atomic_write(&self.paths.servers_file(), &body)
     }
 
     // -- core.toml（生成物） -------------------------------------------------
@@ -398,6 +499,71 @@ mod tests {
         let after = std::fs::read_to_string(s.paths().networks_file()).unwrap();
         assert_eq!(before, after, "校验失败不能落半截");
 
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn servers_are_empty_until_added_and_read_has_no_side_effect() {
+        let (s, base) = store();
+        assert_eq!(s.servers().unwrap().len(), 0);
+        assert!(!s.paths().servers_file().exists());
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn server_add_update_delete_roundtrip() {
+        let (s, base) = store();
+        let p = s.add_server("公共节点", "tcp://public.easytier.cn:11010", "").unwrap();
+        assert_eq!(p.name, "公共节点");
+        assert!(s.paths().servers_file().exists());
+
+        // 名字查重
+        assert!(s.add_server(" 公共节点 ", "tcp://x:1", "").is_err());
+
+        let updated = s
+            .update_server(&p.id, "家里 NAS", "tcp://nas.example.com:11010", "千兆中继")
+            .unwrap();
+        assert_eq!(updated.name, "家里 NAS");
+        assert_eq!(updated.note, "千兆中继");
+        // updated_at 会刷新；秒级时间戳下与 created_at 同秒是合法的，不比大小。
+
+        let all = s.servers().unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].id, p.id, "id 稳定");
+
+        s.delete_server(&p.id).unwrap();
+        assert_eq!(s.servers().unwrap().len(), 0);
+        assert!(s.delete_server(&p.id).is_err(), "重复删除报错");
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn server_rejects_bad_addr_without_touching_file() {
+        let (s, base) = store();
+        s.add_server("ok", "tcp://a.b:11010", "").unwrap();
+        let before = std::fs::read_to_string(s.paths().servers_file()).unwrap();
+
+        assert!(s.add_server("bad", "public.easytier.cn:11010", "").is_err(), "缺 scheme");
+        assert!(s.add_server("bad2", "tcp://host with space:1", "").is_err(), "含空白");
+        let after = std::fs::read_to_string(s.paths().servers_file()).unwrap();
+        assert_eq!(before, after, "校验失败不能落半截");
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn server_update_keeps_others_and_id_cannot_be_reused_as_name_slot() {
+        let (s, base) = store();
+        let a = s.add_server("A", "tcp://a:1", "").unwrap();
+        let b = s.add_server("B", "tcp://b:1", "").unwrap();
+        // 改名撞上别的档案
+        assert!(s.update_server(&b.id, "A", "tcp://b2:1", "").is_err());
+        // 清空备注用空串
+        s.update_server(&a.id, "A2", "tcp://a:1", "  ").unwrap();
+        let back = s.servers().unwrap().into_iter().find(|x| x.id == a.id).unwrap();
+        assert_eq!(back.name, "A2");
+        assert_eq!(back.note, "");
         let _ = std::fs::remove_dir_all(base);
     }
 }

@@ -25,11 +25,12 @@ use bin_state::{
 };
 
 use crate::dto::{
-    CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals, DashboardView,
-    DownloadKernelInput, ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample,
-    MetricsView, NetworkView, NodeView, PreflightIssue, PreflightReport, PurgeEventsView,
-    RemoteKernelView, RoutesView, RunningView, SystemView, TimelineEntry, TopologyView,
-    UpdateInstanceInput, UpsertNetworkInput, VerifyView,
+    AddServerInput, CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals,
+    DashboardView, DownloadKernelInput, ImportKernelInput, InstanceView, KernelView, LogTail,
+    MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue, PreflightReport,
+    PurgeEventsView, RemoteKernelView, RoutesView, RunningView, ServerView, SystemView,
+    TimelineEntry, TopologyView, UpdateInstanceInput, UpdateServerInput, UpsertNetworkInput,
+    VerifyView,
 };
 use crate::error::{code, IpcError};
 use crate::events::AppEvent;
@@ -855,6 +856,62 @@ impl Backend {
         networks_of(&inner)
     }
 
+    // -- 服务器节点档案 ------------------------------------------------------
+
+    /// 全部服务器节点（按名字排序）。
+    pub fn servers(&self) -> Result<Vec<ServerView>, IpcError> {
+        Ok(servers_of(&self.lock()))
+    }
+
+    /// 新增服务器节点，返回刷新后的整张列表。
+    pub fn add_server(&self, input: AddServerInput) -> Result<Vec<ServerView>, IpcError> {
+        let inner = self.lock();
+        if input.name.trim().is_empty() {
+            return Err(IpcError::bad_input(
+                "服务器名不能为空",
+                "起个能认出来的名字，例如「公共节点」",
+            ));
+        }
+        inner
+            .mgr
+            .store()
+            .add_server(&input.name, &input.addr, &input.note)
+            .map_err(server_input_error)?;
+        Ok(servers_of(&inner))
+    }
+
+    /// 按 id 更新服务器节点，返回刷新后的整张列表。
+    pub fn update_server(
+        &self,
+        server_id: &str,
+        input: UpdateServerInput,
+    ) -> Result<Vec<ServerView>, IpcError> {
+        let inner = self.lock();
+        if input.name.trim().is_empty() {
+            return Err(IpcError::bad_input(
+                "服务器名不能为空",
+                "起个能认出来的名字，例如「公共节点」",
+            ));
+        }
+        inner
+            .mgr
+            .store()
+            .update_server(server_id, &input.name, &input.addr, &input.note)
+            .map_err(server_input_error)?;
+        Ok(servers_of(&inner))
+    }
+
+    /// 按 id 删除服务器节点，返回刷新后的整张列表。
+    pub fn remove_server(&self, server_id: &str) -> Result<Vec<ServerView>, IpcError> {
+        let inner = self.lock();
+        inner
+            .mgr
+            .store()
+            .delete_server(server_id)
+            .map_err(server_input_error)?;
+        Ok(servers_of(&inner))
+    }
+
     pub fn log_tail(&self, id: &str, lines: Option<usize>) -> Result<LogTail, IpcError> {
         let inner = self.lock();
         let cfg = inner.mgr.get(id).map_err(IpcError::from)?;
@@ -1390,6 +1447,51 @@ fn networks_of(inner: &Inner) -> Result<Vec<NetworkView>, IpcError> {
             }
         })
         .collect())
+}
+
+/// 档案校验错误 → 给人看的一句话。
+///
+/// `ConfigError` 的 reason 是英文（库层不该出现中文），直接透给界面等于让用户读日志。
+/// 这里按字段翻成人话；字段名来自 `bin_config::network` 的校验点。
+fn servers_of(inner: &Inner) -> Vec<ServerView> {
+    // 档案读失败不该让整个列表消失：少个地址簿是小事，页面白屏是大事。
+    inner
+        .mgr
+        .store()
+        .servers()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| ServerView {
+            id: s.id,
+            name: s.name,
+            addr: s.addr,
+            note: s.note,
+            created_at: s.created_at,
+            updated_at: s.updated_at,
+        })
+        .collect()
+}
+
+/// 服务器档案校验错误 → 给人看的一句话。
+fn server_input_error(e: bin_config::ConfigError) -> IpcError {
+    match e {
+        bin_config::ConfigError::Validation { field, .. } => {
+            let (message, hint) = match field {
+                "server.name" => (
+                    "服务器名不能为空、不能带首尾空格，最长 64 个字符",
+                    "重名也会被拦：起个和现有条目不一样的名字",
+                ),
+                "server.addr" => (
+                    "地址格式不对，要写成 tcp://主机:端口 这样的形式",
+                    "协议支持 tcp / udp / wg / ws / wss，看内核的 peers 规则",
+                ),
+                "server.note" => ("备注最多 200 字", "删掉一些再保存"),
+                _ => ("服务器档案不合法", "检查名字与地址后重试"),
+            };
+            IpcError::bad_input(message, hint)
+        }
+        other => IpcError::from(other),
+    }
 }
 
 /// 档案校验错误 → 给人看的一句话。

@@ -50,7 +50,7 @@ crates/
   bin-process/    子进程托管（Job Object 绑定，防孤儿进程）
   bin-state/      运行态模型：MetricsRing 环形缓冲、PeerSnapshot 差分、FaultCode
   bin-instance/   实例生命周期管理器（CRUD / start / stop / sample / adopt）
-  bin-ipc/        IPC 命令层：27 条命令、IpcError 信封、bintier://event 事件
+  bin-ipc/        IPC 命令层：31 条命令、IpcError 信封、bintier://event 事件
   bintier-app/    CLI 入口（bintier-cli.exe）
   bintier-desktop/ Tauri 2 桌面外壳（独立 workspace，见下方说明）
 ui/               React 18 + Vite 前端（总览 / 网络侧栏 / 实例列表 / 拓扑 / 流量曲线 / 高级设置）
@@ -168,7 +168,7 @@ cd ui && npx tsc --noEmit
 ## 文档
 
 - [Wiki](https://github.com/houdun-binge/bintier/wiki) —— 用户手册 / 构建指南 / 常见问题
-- `docs/IPC-命令层.md` —— 27 条命令契约、错误码空间、事件通道
+- `docs/IPC-命令层.md` —— 31 条命令契约、错误码空间、事件通道
 - `BinTier-产品化-方案-v3.0.md` —— 产品分期与信息架构（当前只完善 v0.1）
 - `BinTier-Next-方案-v2.0.md` —— 早期技术选型评审记录
 

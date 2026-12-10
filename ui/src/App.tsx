@@ -4,6 +4,7 @@ import { api, errorCode, errorText, getBridge } from './api';
 import { InstanceList } from './components/InstanceList';
 import { InstanceDialog } from './components/InstanceDialog';
 import { KernelDialog } from './components/KernelDialog';
+import { ServerDialog } from './components/ServerDialog';
 import { DetailPanel } from './components/DetailPanel';
 import { Topology } from './components/Topology';
 import { TrafficChart } from './components/TrafficChart';
@@ -59,6 +60,8 @@ export default function App() {
   // 对话框：`null` = 关闭；`'new'` = 新建；实例对象 = 编辑。
   const [editTarget, setEditTarget] = useState<InstanceView | 'new' | null>(null);
   const [kernelOpen, setKernelOpen] = useState(false);
+  /** 服务器节点管理（对端地址簿）。 */
+  const [serverOpen, setServerOpen] = useState(false);
 
   // 事件回调里需要「当前选中的实例」，但不能把 selectedId 塞进 effect 依赖，
   // 否则每次切换实例都会重新订阅一次监听。
@@ -460,6 +463,9 @@ export default function App() {
           <button className="ghost" onClick={() => setKernelOpen(true)}>
             内核
           </button>
+          <button className="ghost" onClick={() => setServerOpen(true)} title="维护常用的对端地址，实例创建/编辑时直接选用">
+            服务器
+          </button>
           {/* 退出兜底：托盘菜单在 Windows 折叠区里可能弹不出来，不能把退出只挂在托盘上 */}
           <button
             className="ghost power"
@@ -617,6 +623,7 @@ export default function App() {
           }}
         />
       )}
+      {serverOpen && <ServerDialog onClose={() => setServerOpen(false)} />}
     </div>
   );
 }
