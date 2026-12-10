@@ -694,10 +694,14 @@ impl InstanceManager {
     /// 两级判断：先查自己的实例表（准且能给出交叉提示），再探系统端口
     /// （覆盖「被别的软件占了」这种情况）。`0` 表示关闭监听，不算占用。
     fn listener_port_taken(&self, cfg: &InstanceConfig) -> bool {
-        let mine: Vec<u16> = [cfg.listeners.tcp, cfg.listeners.udp, cfg.listeners.wg]
+        let mut mine: Vec<u16> = [cfg.listeners.tcp, cfg.listeners.udp, cfg.listeners.wg]
             .into_iter()
             .filter(|p| *p != 0)
             .collect();
+        // proxy 型的 SOCKS5 端口同样是本机监听，一并纳入占用检查。
+        if let Some(p) = cfg.socks5_port.filter(|p| *p != 0) {
+            mine.push(p);
+        }
         if mine.is_empty() {
             return false;
         }
@@ -708,7 +712,12 @@ impl InstanceManager {
                 if self.effective_running(&other.id).is_none() {
                     continue;
                 }
-                let theirs = [other.listeners.tcp, other.listeners.udp, other.listeners.wg];
+                let mut theirs = [
+                    other.listeners.tcp,
+                    other.listeners.udp,
+                    other.listeners.wg,
+                    other.socks5_port.unwrap_or(0),
+                ];
                 if mine.iter().any(|p| theirs.contains(p)) {
                     return true;
                 }
@@ -730,9 +739,10 @@ impl InstanceManager {
 /// 同机多 TUN 的「路由已存在」只发生在 IP 相同时，与网段无关。
 pub fn detect_subnet_conflicts(instances: &[InstanceConfig]) -> Vec<(String, String)> {
     let mut out = Vec::new();
+    // Tun 与 Proxy 都在本机持有虚拟网身份（Proxy 只是没建网卡），同 IP 同样冲突。
     let tunnelled: Vec<(&str, &str)> = instances
         .iter()
-        .filter(|c| c.kind == InstanceKind::Tun)
+        .filter(|c| c.kind != InstanceKind::Relay)
         .filter_map(|c| c.network.ipv4.as_deref().map(|ip| (c.id.as_str(), ip)))
         .collect();
 

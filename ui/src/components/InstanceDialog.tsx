@@ -25,6 +25,9 @@ interface FormState {
   name: string;
   networkName: string;
   secret: string;
+  /** 组网模式：tun=虚拟网卡（要管理员）/ proxy=无 TUN SOCKS5 / relay=仅中转。 */
+  kind: InstanceKind;
+  socks5Port: string;
   ipv4: string;
   dhcp: boolean;
   /** 留空 = 承全局默认；否则必须是已安装内核版本。 */
@@ -43,6 +46,8 @@ function emptyForm(): FormState {
     name: '',
     networkName: '',
     secret: '',
+    kind: 'tun',
+    socks5Port: '1080',
     ipv4: '',
     // 默认 DHCP 自动分配：用户只填名字和服务器就能组网
     dhcp: true,
@@ -57,16 +62,13 @@ function emptyForm(): FormState {
   };
 }
 
-/** 按地址填写方式自动推断组网类型，不让用户二选一。 */
-function deriveKind(f: FormState): InstanceKind {
-  return f.dhcp || f.ipv4.trim().length > 0 ? 'tun' : 'relay';
-}
-
 function formFromInstance(v: InstanceView): FormState {
   return {
     name: v.name,
     networkName: v.network_name,
     secret: '', // 编辑时不回显密钥；留空 = 不轮换
+    kind: v.kind,
+    socks5Port: String(v.socks5_port ?? 1080),
     ipv4: v.ipv4 ?? '',
     dhcp: v.dhcp,
     kernelVersion: v.kernel_version ?? '',
@@ -193,7 +195,7 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
 
   const peersPreview = useMemo(() => parseLines(form.peers), [form.peers]);
   const proxyPreview = useMemo(() => parseLines(form.proxyNetworks), [form.proxyNetworks]);
-  const kind = deriveKind(form);
+  const kind = form.kind;
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -213,14 +215,19 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
       const proxyNetworks = parseLines(form.proxyNetworks);
       const advanced = form.advanced;
 
+      // proxy 的 SOCKS5 端口；非 proxy 传 0 = 后端清除。
+      const socks5Port = kind === 'proxy' ? parsePort(form.socks5Port, 1080) : 0;
+      const wantsAddr = (kind === 'tun' || kind === 'proxy') && !form.dhcp;
+
       if (editing && instance) {
         const patch: UpdateInstanceInput = {
           name: form.name.trim(),
           networkName: form.networkName.trim() || form.name.trim(),
           kind,
-          // relay 必须清空 ipv4；tun + DHCP 也不写死地址
-          ipv4: kind === 'tun' && !form.dhcp ? form.ipv4.trim() : '',
-          dhcp: kind === 'tun' && form.dhcp,
+          // relay 必须清空 ipv4；DHCP 模式不写死地址
+          ipv4: wantsAddr ? form.ipv4.trim() : '',
+          dhcp: kind !== 'relay' && form.dhcp,
+          socks5Port,
           kernelVersion: form.kernelVersion.trim() || undefined,
           listeners,
           peers,
@@ -236,8 +243,9 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
           networkName: form.networkName.trim() || form.name.trim(),
           secret: form.secret.trim(),
           kind,
-          ipv4: kind === 'tun' && !form.dhcp ? form.ipv4.trim() || undefined : undefined,
-          dhcp: kind === 'tun' && form.dhcp,
+          ipv4: wantsAddr ? form.ipv4.trim() || undefined : undefined,
+          dhcp: kind !== 'relay' && form.dhcp,
+          socks5Port,
           kernelVersion: form.kernelVersion.trim() || undefined,
           listeners,
           peers,
@@ -362,29 +370,73 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
     </label>
   );
 
-  const fieldStaticIp = !form.dhcp && (
+  const fieldStaticIp = (!form.dhcp || kind === 'relay') && (
     <label className="field" key="static">
       <span>静态 IPv4</span>
       <input
         value={form.ipv4}
         onChange={(e) => set('ipv4', e.target.value)}
-        placeholder="10.144.144.2（留空 = 仅中转，不建虚拟网卡）"
+        placeholder={
+          kind === 'relay'
+            ? '仅中转不填虚拟地址'
+            : '10.144.144.2（本机在虚拟网里的身份）'
+        }
         className="mono"
       />
     </label>
   );
 
+  // proxy 模式专属：本机 SOCKS5 监听端口（免管理员，流量经此端口进虚拟网）。
+  const fieldSocks5 = kind === 'proxy' && (
+    <label className="field" key="socks5">
+      <span>SOCKS5 端口</span>
+      <input
+        value={form.socks5Port}
+        onChange={(e) => set('socks5Port', e.target.value.replace(/\D/g, ''))}
+        placeholder="1080"
+        className="mono"
+        inputMode="numeric"
+      />
+      <span className="dim small">
+        本机应用把代理指向 127.0.0.1:{form.socks5Port.trim() || '1080'} 即可进虚拟网；
+        免管理员权限，但 ping / 无法配代理的软件不通
+      </span>
+    </label>
+  );
+
   const fieldKind = (
     <label className="field" key="kind">
-      <span>组网类型</span>
-      <div className="field-static">
-        {kind === 'tun' ? 'TUN 组网（自动）' : '仅中转（自动）'}
-        <span className="dim small">
-          {kind === 'tun'
-            ? '按虚拟地址自动选定，无需手动切换'
-            : '未分配虚拟地址时只做转发，不创建网卡'}
-        </span>
+      <span>组网模式</span>
+      <div className="seg seg-view" role="radiogroup" aria-label="组网模式">
+        <button
+          type="button"
+          className={kind === 'tun' ? 'is-on' : ''}
+          onClick={() => set('kind', 'tun')}
+        >
+          TUN 组网
+        </button>
+        <button
+          type="button"
+          className={kind === 'proxy' ? 'is-on' : ''}
+          onClick={() => set('kind', 'proxy')}
+        >
+          无 TUN 代理
+        </button>
+        <button
+          type="button"
+          className={kind === 'relay' ? 'is-on' : ''}
+          onClick={() => set('kind', 'relay')}
+        >
+          仅中转
+        </button>
       </div>
+      <span className="dim small">
+        {kind === 'tun'
+          ? '创建虚拟网卡，任何软件都能直连虚拟网；需要管理员权限'
+          : kind === 'proxy'
+            ? '免管理员：应用经本机 SOCKS5 端口进虚拟网；ping / 游戏等不通'
+            : '免管理员：不进虚拟网，只给其他节点做转发'}
+      </span>
     </label>
   );
 
@@ -510,6 +562,7 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
             {fieldAddr}
             {fieldStaticIp}
             {fieldKind}
+            {fieldSocks5}
           </div>
           {fieldPeers}
           {fieldProxy}
@@ -541,13 +594,15 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
           <dd className="mono">{form.kernelVersion.trim() || '默认（随全局）'}</dd>
           <dt>组网</dt>
           <dd>
-            {kind === 'tun' ? 'TUN 组网' : '仅中转'}
+            {kind === 'tun' ? 'TUN 组网' : kind === 'proxy' ? '无 TUN 代理' : '仅中转'}
             <span className="dim small">
               {kind === 'tun'
                 ? form.dhcp
                   ? ' · DHCP 自动分配地址'
                   : ` · 固定 ${form.ipv4.trim() || '未填（将退化为仅中转）'}`
-                : ' · 不创建虚拟网卡'}
+                : kind === 'proxy'
+                  ? ` · SOCKS5 127.0.0.1:${form.socks5Port.trim() || '1080'} · 免管理员`
+                  : ' · 不创建虚拟网卡'}
             </span>
           </dd>
           <dt>服务器</dt>
@@ -654,6 +709,7 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
                 {fieldAddr}
                 {fieldStaticIp}
                 {fieldKind}
+                {fieldSocks5}
               </div>
               {fieldPeers}
               {fieldProxy}

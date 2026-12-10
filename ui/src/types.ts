@@ -6,7 +6,7 @@
 // - **入参**是 camelCase（后端 `#[serde(rename_all = "camelCase")]`）；
 // - 密钥永不出现在任何 DTO 里，只有 `has_secret: boolean`。
 
-export type InstanceKind = 'tun' | 'relay';
+export type InstanceKind = 'tun' | 'relay' | 'proxy';
 
 export type InstanceState =
   | 'created'
@@ -166,6 +166,8 @@ export interface InstanceView {
   listeners: ListenersSection;
   peers: PeerEntry[];
   proxy_networks: ProxyNetwork[];
+  /** `kind = proxy` 的本机 SOCKS5 端口；其他模式缺省。 */
+  socks5_port?: number;
   advanced?: AdvancedFlags;
   status: InstanceStatus;
   /** 落盘事件流里该实例最后一条事件的时间（毫秒）；`list_instances` 才会填。 */
@@ -345,6 +347,8 @@ export interface DashboardInstance {
   health_label: string;
   network_name: string;
   ipv4?: string;
+  /** `kind = proxy` 的本机 SOCKS5 端口；卡片角标用。 */
+  socks5_port?: number;
   online: number;
   p2p: number;
   relay: number;
@@ -479,6 +483,8 @@ export interface CreateInstanceInput {
   kind?: InstanceKind;
   ipv4?: string;
   dhcp?: boolean;
+  /** `kind = proxy` 时的 SOCKS5 监听端口；其他模式忽略。 */
+  socks5Port?: number;
   kernelVersion?: string;
   listeners?: ListenersSection;
   peers?: string[];
@@ -493,6 +499,8 @@ export interface UpdateInstanceInput {
   kind?: InstanceKind;
   ipv4?: string;
   dhcp?: boolean;
+  /** `kind = proxy` 时的 SOCKS5 监听端口；其他模式忽略。 */
+  socks5Port?: number;
   kernelVersion?: string;
   listeners?: ListenersSection;
   peers?: string[];

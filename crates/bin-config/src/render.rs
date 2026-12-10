@@ -39,6 +39,10 @@ pub struct CoreDoc {
     )]
     pub proxy_networks: Vec<CoreProxy>,
 
+    /// `kind = proxy` 时的本机 SOCKS5 监听端口（内核顶层 `socks5` 键）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socks5: Option<u16>,
+
     /// `[flags]`：高级开关；与内核默认全部一致时整段省略。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flags: Option<CoreFlags>,
@@ -226,7 +230,8 @@ impl CoreDoc {
         let ipv4 = match cfg.kind {
             // Relay 型不建 TUN，即便配置里填了也不传。
             InstanceKind::Relay => None,
-            InstanceKind::Tun => cfg.network.ipv4.clone(),
+            // Proxy 型不建 TUN 但保留虚拟网身份：socks5 流量以该身份入网。
+            InstanceKind::Tun | InstanceKind::Proxy => cfg.network.ipv4.clone(),
         };
 
         Self {
@@ -254,7 +259,11 @@ impl CoreDoc {
             // `private_mode = true` 吞掉，界面显示与实际行为相反。
             // 以序列化结果判空 —— skip 规则（按内核默认）是唯一事实来源。
             flags: {
-                let cf = CoreFlags::from(&cfg.advanced);
+                let mut cf = CoreFlags::from(&cfg.advanced);
+                // Proxy/Relay 都不创建 TUN 设备，强制覆盖高级设置里的 no_tun。
+                if cfg.kind != InstanceKind::Tun {
+                    cf.no_tun = true;
+                }
                 let empty = toml::to_string(&cf)
                     .map(|s| s.trim().is_empty())
                     .unwrap_or(false);
@@ -263,6 +272,11 @@ impl CoreDoc {
                 } else {
                     Some(cf)
                 }
+            },
+            socks5: if cfg.kind == InstanceKind::Proxy {
+                cfg.socks5_port
+            } else {
+                None
             },
             // 安全模式是独立段：开或填了密钥就写，避免密钥被静默丢掉。
             secure_mode: {
@@ -515,6 +529,30 @@ mod tests {
         cfg.advanced.latency_first = true; // 触发 [flags] 段
         let out = build_core_toml(&cfg, "s", "now").unwrap();
         assert!(!out.contains("relay_network_whitelist"), "{out}");
+    }
+
+    /// Proxy 型：no_tun 强制 true + 顶层 socks5 端口 + 保留虚拟 IP。
+    #[test]
+    fn proxy_kind_renders_no_tun_and_socks5() {
+        let mut cfg = sample();
+        cfg.kind = InstanceKind::Proxy;
+        cfg.socks5_port = Some(1080);
+        let out = build_core_toml(&cfg, "s", "now").unwrap();
+        assert!(out.contains("socks5 = 1080"), "{out}");
+        assert!(out.contains("no_tun = true"), "{out}");
+        assert!(out.contains(&format!("ipv4 = \"{}\"", cfg.network.ipv4.unwrap())), "{out}");
+    }
+
+    /// Relay 型渲染不受 socks5_port 残留影响（即使误设了也不输出）。
+    #[test]
+    fn relay_kind_never_renders_socks5() {
+        let mut cfg = sample();
+        cfg.kind = InstanceKind::Relay;
+        cfg.network.ipv4 = None;
+        cfg.network.dhcp = false;
+        cfg.socks5_port = Some(1080);
+        let out = build_core_toml(&cfg, "s", "now").unwrap();
+        assert!(!out.contains("socks5"), "{out}");
     }
 
     /// 全部与内核默认一致时 [flags] 整段省略。

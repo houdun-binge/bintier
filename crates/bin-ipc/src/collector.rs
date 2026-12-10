@@ -350,6 +350,7 @@ mod tests {
             kernel_version: "2.6.4".into(),
             network_name: "net".into(),
             ipv4: None,
+            socks5_port: None,
             dhcp: false,
             hostname: "h".into(),
             listeners: ListenersSection::default(),

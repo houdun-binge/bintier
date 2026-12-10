@@ -142,6 +142,7 @@ export function InstanceList({
                   <div className="inst-meta">
                     <span className={`state state-${it.status.state}`}>{it.state_label}</span>
                     {it.kind === 'relay' && <span className="tag">中转节点</span>}
+                    {it.kind === 'proxy' && <span className="tag">无 TUN</span>}
                     {degraded && <span className="tag tag-warn">控制面失联</span>}
                     {conflict && <span className="tag tag-warn">IP 冲突</span>}
                   </div>
