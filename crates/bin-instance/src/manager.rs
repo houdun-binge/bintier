@@ -11,7 +11,7 @@ use bin_config::time::now_iso8601;
 use bin_config::{BinPaths, ConfigStore, InstanceConfig, InstanceKind, SecretRef, SecretStore};
 use bin_kernel::{KernelStore, KernelVersion};
 use bin_platform::{is_pid_alive, is_elevated, port_bindable, terminate_pid};
-use bin_process::{LaunchPlan, LaunchSpec, LaunchedProcess, PortAllocator};
+use bin_process::{Action, BackoffPolicy, LaunchPlan, LaunchSpec, LaunchedProcess, PortAllocator};
 use bin_rpc::{CliClient, RpcEndpoint};
 use bin_state::{diff_peers, FaultCode, InstanceState, InstanceStatus, PeerSnapshot, TopologyDiff};
 
@@ -84,6 +84,22 @@ pub struct InstanceManager {
     /// 上次全量刷新 peer 的时刻：延迟只变一两个点时也定期推全量，
     /// 否则拓扑图上延迟看起来永远「冻住」。
     topo_last_full: BTreeMap<String, Instant>,
+    /// 崩溃自动重启的账本。只覆盖本进程拉起的实例——分离式拉起的实例
+    /// 没有可用句柄，宿主退出后本来就归落盘 pid 管，不在这里重拉。
+    restarts: BTreeMap<String, RestartTrack>,
+}
+
+/// 单个实例的自动重启账本。
+#[derive(Debug, Clone)]
+struct RestartTrack {
+    /// 连续崩溃次数（含最近一次）。
+    attempts: u32,
+    /// 计划重试时刻；None = 没有待办（进程在跑，或已判定放弃）。
+    due: Option<Instant>,
+    /// 最近一次拉起的时刻，用于「稳定运行 N 秒后计数归零」。
+    since: Instant,
+    /// 首次启动用的是什么方式，自动重启要照抄。
+    detach: bool,
 }
 
 impl InstanceManager {
@@ -102,6 +118,7 @@ impl InstanceManager {
             statuses: BTreeMap::new(),
             peers: BTreeMap::new(),
             topo_last_full: BTreeMap::new(),
+            restarts: BTreeMap::new(),
         })
     }
 
@@ -119,6 +136,16 @@ impl InstanceManager {
 
     pub fn secret_strength(&self) -> bin_config::secrets::Strength {
         self.secrets.strength()
+    }
+
+    /// 读回实例的真实网络密钥。
+    ///
+    /// 只给「生成含密钥的分享链接」这类必须拿到明文的场景用。任何 DTO 都
+    /// 不得携带这个值——UI 能看到的永远只有 `has_secret`。
+    pub fn network_secret(&self, id: &str) -> Result<String> {
+        let cfg = self.store.instance(id)?;
+        let r = SecretRef::parse(&cfg.network.secret_ref)?;
+        Ok(self.secrets.get(&r)?)
     }
 
     // -- 查询 ---------------------------------------------------------------
@@ -219,6 +246,30 @@ impl InstanceManager {
         ids
     }
 
+    /// 参与 1Hz 轮询的实例：正在运行的 + 退避窗口里等着重拉的。
+    ///
+    /// 后者没有进程句柄，[`Self::running_ids`] 看不见它们；如果轮询只按
+    /// running_ids 走，崩溃实例永远等不到重启那一拍。
+    pub fn poll_ids(&self) -> Vec<String> {
+        let mut ids = self.running_ids();
+        for (id, track) in &self.restarts {
+            if track.due.is_some() && !ids.contains(id) {
+                ids.push(id.clone());
+            }
+        }
+        ids.sort();
+        ids.dedup();
+        ids
+    }
+
+    /// 是否正处在退避窗口里等重拉。
+    ///
+    /// 这段时间实例没有进程，控制面采样必然失败——轮询要跳过采样，
+    /// 否则每一拍都会给用户推一条「控制面不可达」的假故障。
+    pub fn awaiting_restart(&self, id: &str) -> bool {
+        self.restarts.get(id).is_some_and(|t| t.due.is_some())
+    }
+
     /// 实际在跑的运行时信息：优先本进程句柄，其次落盘 pid（分离式拉起）。
     fn effective_running(&self, id: &str) -> Option<RunningInfo> {
         if let Some(p) = self.running.get(id) {
@@ -315,6 +366,7 @@ impl InstanceManager {
         let _ = self.ports.release(id);
         self.statuses.remove(id);
         self.peers.remove(id);
+        self.restarts.remove(id);
         self.store.delete_instance(id)?;
         Ok(())
     }
@@ -327,6 +379,8 @@ impl InstanceManager {
         if self.is_running(id) {
             return Err(InstanceError::AlreadyRunning(id.to_string()));
         }
+        // 手动启动重新计数：用户按了「启动」，就不该再背着上一次的崩溃链。
+        self.restarts.remove(id);
 
         let cfg = self.store.instance(id)?;
         let mut status = self.status_or_new(&cfg);
@@ -335,6 +389,16 @@ impl InstanceManager {
         match self.start_inner(&cfg, &mut status, detach) {
             Ok(()) => {
                 status.transition(InstanceState::Running, now_iso8601());
+                status.restart_count = 0;
+                self.restarts.insert(
+                    id.to_string(),
+                    RestartTrack {
+                        attempts: 0,
+                        due: None,
+                        since: Instant::now(),
+                        detach,
+                    },
+                );
                 self.statuses.insert(id.to_string(), status.clone());
                 Ok(status)
             }
@@ -427,7 +491,6 @@ impl InstanceManager {
 
         status.pid = Some(proc.pid());
         status.rpc_port = ports.rpc;
-        status.restart_count = 0;
 
         // 8) 把实际端口与 pid 写回配置：端口保证下次启动一致，pid 让分离式
         //    拉起在宿主退出后仍可被 status / stop 识别。
@@ -443,6 +506,8 @@ impl InstanceManager {
     pub fn stop(&mut self, id: &str, grace_ms: u64) -> Result<InstanceStatus> {
         let cfg = self.store.instance(id)?;
         let mut status = self.status_or_new(&cfg);
+        // 用户点了停止 = 放弃自动重启。退避窗口里也要能停得掉。
+        let had_pending_restart = self.restarts.remove(id).is_some();
         status.transition(InstanceState::Stopping, now_iso8601());
 
         // 本进程托管：走句柄（先宽限再强杀）。
@@ -490,31 +555,72 @@ impl InstanceManager {
             return Ok(status);
         }
 
+        if had_pending_restart {
+            status.transition(InstanceState::Stopped, now_iso8601());
+            self.statuses.insert(id.to_string(), status.clone());
+            return Ok(status);
+        }
+
         Err(InstanceError::NotRunning(id.to_string()))
     }
 
-    /// 轮询子进程。返回 `Some(status)` 表示进程已退出（异常退出会置 E2003）。
+    /// 轮询子进程。返回 `Some(status)` 表示这一刻状态有变化、需要上报。
+    ///
+    /// 三个来源：进程退出、退避窗口到点该重拉、重拉失败后又排了一轮。
     pub fn tick(&mut self, id: &str) -> Option<InstanceStatus> {
         if let Some(proc) = self.running.get_mut(id) {
-            let exit: ExitStatus = proc.try_wait()?;
+            let exit: ExitStatus = match proc.try_wait() {
+                Some(e) => e,
+                None => {
+                    // 稳定跑过窗口后清零崩溃计数：不清的话，实例恢复后
+                    // 「自动重启 N 次」这个徽标会挂着一条早已过期的旧账。
+                    // 这里只改内存里的 status，不返回 Some —— 下一拍采样时的
+                    // push_status 会看到差异并补发一次 instance 事件；
+                    // 返回 Some 会连带把 metrics ring 清空，曲线会闪断。
+                    let window = BackoffPolicy::default().stability_window_ms();
+                    if let Some(t) = self.restarts.get_mut(id) {
+                        if t.attempts > 0 && t.since.elapsed().as_millis() as u64 >= window {
+                            t.attempts = 0;
+                            if let Some(st) = self.statuses.get_mut(id) {
+                                st.restart_count = 0;
+                            }
+                        }
+                    }
+                    return None;
+                }
+            };
 
             let _ = self.ports.release(id);
             self.running.remove(id);
             self.clear_persisted_pid(id);
 
-            let mut status = self
+            let status = self
                 .statuses
                 .get(id)
                 .cloned()
                 .unwrap_or_else(|| InstanceStatus::new(id, "", now_iso8601()));
 
             if exit.success() {
+                // 正常退出是内核自己的决定（比如收到停止信号），不重启。
+                self.restarts.remove(id);
+                let mut status = status;
                 status.transition(InstanceState::Stopped, now_iso8601());
-            } else {
-                status.fail(FaultCode::CrashLoop, now_iso8601());
+                status.restart_count = 0;
+                self.statuses.insert(id.to_string(), status.clone());
+                return Some(status);
             }
-            self.statuses.insert(id.to_string(), status.clone());
-            return Some(status);
+            return Some(self.on_crash(id, status));
+        }
+
+        // 退避窗口到点：重拉。**这一步必须在 running 分支之外**，否则实例没了
+        // 句柄就永远等不到下一拍，「自动重启」等于没写。
+        if self
+            .restarts
+            .get(id)
+            .and_then(|t| t.due)
+            .is_some_and(|due| Instant::now() >= due)
+        {
+            return Some(self.restart_now(id));
         }
 
         // 分离式 / 跨进程：按落盘 pid 判活。还活着 -> 无事可报；死了 -> 回收。
@@ -536,6 +642,81 @@ impl InstanceManager {
         status.transition(InstanceState::Stopped, now_iso8601());
         self.statuses.insert(id.to_string(), status.clone());
         Some(status)
+    }
+
+    /// 进程异常退出：按 1s→2s→4s→8s→16s 排队重拉，第 5 次仍失败才放弃。
+    ///
+    /// 放弃时落 `E2003` 而不是原错误码：用户要的信息是「它一直在崩，我不再
+    /// 无限重试了」，具体原因在日志里。
+    fn on_crash(&mut self, id: &str, mut status: InstanceStatus) -> InstanceStatus {
+        let policy = BackoffPolicy::default();
+        let (prev_attempts, ran_ms, detach) = match self.restarts.get(id) {
+            Some(t) => (t.attempts, t.since.elapsed().as_millis() as u64, t.detach),
+            None => (0, 0, false),
+        };
+        let plan = policy.plan_after_crash(prev_attempts, ran_ms);
+        status.restart_count = plan.attempts;
+        status.pid = None;
+
+        match plan.decision.action {
+            Action::Restart => {
+                // 退避期间显示「启动中」：用户没点停止，内核马上会回来。
+                status.transition(InstanceState::Starting, now_iso8601());
+                self.restarts.insert(
+                    id.to_string(),
+                    RestartTrack {
+                        attempts: plan.attempts,
+                        due: Some(Instant::now() + Duration::from_millis(plan.decision.delay_ms)),
+                        since: Instant::now(),
+                        detach,
+                    },
+                );
+            }
+            Action::GiveUp => {
+                self.restarts.remove(id);
+                status.fail(FaultCode::CrashLoop, now_iso8601());
+            }
+        }
+
+        self.statuses.insert(id.to_string(), status.clone());
+        status
+    }
+
+    /// 执行一次计划中的重拉。失败会自动排下一轮（间隔翻倍）。
+    fn restart_now(&mut self, id: &str) -> InstanceStatus {
+        let detach = self.restarts.get(id).map(|t| t.detach).unwrap_or(false);
+        if let Some(t) = self.restarts.get_mut(id) {
+            // 先摘掉待办；失败时由 `on_crash` 重新排期，避免同一拍被重入。
+            t.due = None;
+        }
+
+        let cfg = match self.store.instance(id) {
+            Ok(c) => c,
+            // 退避期间实例被删了：清账，不再重试。
+            Err(_) => {
+                self.restarts.remove(id);
+                let mut status = InstanceStatus::new(id, "", now_iso8601());
+                status.fail(FaultCode::CrashLoop, now_iso8601());
+                self.statuses.insert(id.to_string(), status.clone());
+                return status;
+            }
+        };
+
+        let mut status = self.status_or_new(&cfg);
+        status.transition(InstanceState::Starting, now_iso8601());
+        match self.start_inner(&cfg, &mut status, detach) {
+            Ok(()) => {
+                status.transition(InstanceState::Running, now_iso8601());
+                status.restart_count = self.restarts.get(id).map(|t| t.attempts).unwrap_or(0);
+                if let Some(t) = self.restarts.get_mut(id) {
+                    t.since = Instant::now();
+                }
+                self.statuses.insert(id.to_string(), status.clone());
+                status
+            }
+            // 重拉失败与「跑起来又崩」共用一个计数：下一次间隔翻倍。
+            Err(_) => self.on_crash(id, status),
+        }
     }
 
     // -- 控制面 -------------------------------------------------------------
@@ -1013,6 +1194,68 @@ mod tests {
         let s = log_stamp("2026-12-08T11:40:00Z");
         assert!(!s.contains(':'));
         assert_eq!(s, "20261208T114000Z");
+    }
+
+    // -- 崩溃自动重启 -----------------------------------------------------
+
+    #[test]
+    fn pending_restart_joins_the_poll_set_and_stop_cancels_it() {
+        let (paths, base) = temp_paths();
+        let mut m = InstanceManager::new(paths).unwrap();
+        let cfg = m
+            .create(config("restart", Some("10.126.126.31")), "s3cret")
+            .unwrap();
+
+        m.restarts.insert(
+            cfg.id.clone(),
+            RestartTrack {
+                attempts: 1,
+                due: Some(Instant::now()),
+                since: Instant::now(),
+                detach: false,
+            },
+        );
+        assert!(
+            m.poll_ids().contains(&cfg.id),
+            "退避中的实例必须参与轮询，否则永远等不到重拉那一拍"
+        );
+        assert!(m.awaiting_restart(&cfg.id), "退避窗口里轮询必须跳过采样");
+        assert!(!m.running_ids().contains(&cfg.id), "它确实没有进程");
+
+        // 用户在退避窗口里点「停止」：取消计划，回到已停止，而不是报未运行。
+        let st = m.stop(&cfg.id, 100).unwrap();
+        assert_eq!(st.state, InstanceState::Stopped);
+        assert!(!m.poll_ids().contains(&cfg.id));
+        assert!(!m.awaiting_restart(&cfg.id));
+        assert!(m.restarts.is_empty());
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn crash_streak_gives_up_after_max_attempts() {
+        let (paths, base) = temp_paths();
+        let mut m = InstanceManager::new(paths).unwrap();
+        let cfg = m
+            .create(config("boom", Some("10.126.126.32")), "s3cret")
+            .unwrap();
+        let mut st = InstanceStatus::new(&cfg.id, "2.6.4", now_iso8601());
+        st.state = InstanceState::Running;
+
+        // 连续崩溃 5 次都会排队重拉，第 6 次放弃并落 E2003。
+        for n in 1..=5u32 {
+            st = m.on_crash(&cfg.id, st);
+            assert_eq!(st.state, InstanceState::Starting, "第 {n} 次应进入退避");
+            assert_eq!(st.restart_count, n);
+            assert!(m.poll_ids().contains(&cfg.id));
+        }
+
+        st = m.on_crash(&cfg.id, st);
+        assert_eq!(st.state, InstanceState::Faulted);
+        assert_eq!(st.fault, Some(FaultCode::CrashLoop));
+        assert!(!m.poll_ids().contains(&cfg.id), "放弃后不该再排期");
+
+        let _ = std::fs::remove_dir_all(base);
     }
 
     // -- 秒退归因 ---------------------------------------------------------

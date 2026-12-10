@@ -62,8 +62,17 @@ fn parse_menu_id(id: &str) -> Option<(&str, &str)> {
     matches!(action, ACT_START | ACT_STOP).then_some((action, instance_id))
 }
 
-/// 当前实例清单（id、名称、是否运行中），供菜单与提示语共用。
-fn instance_entries(app: &AppHandle) -> Vec<(String, String, bool)> {
+/// 一个实例在托盘里的投影。
+struct InstanceEntry {
+    id: String,
+    name: String,
+    running: bool,
+    /// 有故障码就说明这个实例需要用户处理；运行中也可能有（控制面失联）。
+    faulted: bool,
+}
+
+/// 当前实例清单，供菜单与提示语共用。
+fn instance_entries(app: &AppHandle) -> Vec<InstanceEntry> {
     let Some(state) = app.try_state::<AppState>() else {
         return Vec::new();
     };
@@ -72,19 +81,30 @@ fn instance_entries(app: &AppHandle) -> Vec<(String, String, bool)> {
         .list_instances()
         .unwrap_or_default()
         .into_iter()
-        .map(|i| (i.id, i.name, i.running.is_some()))
+        .map(|i| InstanceEntry {
+            id: i.id,
+            name: i.name,
+            running: i.running.is_some(),
+            faulted: i.status.fault.is_some(),
+        })
         .collect()
 }
 
-/// 重建托盘菜单。返回菜单与运行中实例数。
-fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<tauri::Wry>, usize)> {
-    let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
+/// 重建托盘菜单。返回菜单、运行中实例数与需要处理的实例数。
+fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<tauri::Wry>, usize, usize)> {
+    let entries = instance_entries(app);
+    let running_count = entries.iter().filter(|e| e.running).count();
+    let fault_count = entries.iter().filter(|e| e.faulted).count();
+
+    let show_label = if fault_count > 0 {
+        format!("⚠ 查看 {fault_count} 个需要处理的实例")
+    } else {
+        "显示主窗口".to_string()
+    };
+    let show = MenuItem::with_id(app, "show", show_label, true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出 BinTier", true, None::<&str>)?;
     let head_sep = PredefinedMenuItem::separator(app)?;
     let tail_sep = PredefinedMenuItem::separator(app)?;
-
-    let entries = instance_entries(app);
-    let running_count = entries.iter().filter(|(_, _, r)| *r).count();
 
     let mut items: Vec<Box<dyn IsMenuItem<tauri::Wry>>> = vec![
         Box::new(show),
@@ -95,13 +115,18 @@ fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<tauri::Wry>, usize)> {
         let empty = MenuItem::with_id(app, "no-instance", "（暂无实例）", false, None::<&str>)?;
         items.push(Box::new(empty));
     }
-    for (id, name, running) in &entries {
-        let (action, label) = if *running {
-            (ACT_STOP, format!("⏹ 停止 · {name}"))
+    for e in &entries {
+        // 运行中优先给「停止」；没运行但异常时给「重试」，让用户在托盘里
+        // 就能把最常见的故障直接再来一次。
+        let (action, prefix, verb) = if e.running {
+            (ACT_STOP, if e.faulted { "⚠" } else { "⏹" }, "停止")
+        } else if e.faulted {
+            (ACT_START, "⚠", "重试")
         } else {
-            (ACT_START, format!("▶ 启动 · {name}"))
+            (ACT_START, "▶", "启动")
         };
-        let item = MenuItem::with_id(app, format!("{action}:{id}"), label, true, None::<&str>)?;
+        let label = format!("{prefix} {verb} · {}", e.name);
+        let item = MenuItem::with_id(app, format!("{action}:{}", e.id), label, true, None::<&str>)?;
         items.push(Box::new(item));
     }
     items.push(Box::new(tail_sep));
@@ -109,15 +134,34 @@ fn build_menu(app: &AppHandle) -> tauri::Result<(Menu<tauri::Wry>, usize)> {
 
     let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = items.iter().map(|b| &**b).collect();
     let menu = Menu::with_items(app, &refs)?;
-    Ok((menu, running_count))
+    Ok((menu, running_count, fault_count))
 }
 
-/// 重建菜单并按需更新提示语。
+/// 提示语优先级：需要处理 > 隐藏提示 > 运行中 > 空闲。
 ///
-/// 提示语只在主窗可见时更新：窗口隐藏后 TIP_HIDDEN 是唯一在告诉用户
-/// 「程序还活着」的东西，不能被周期刷新冲掉。
+/// 异常数必须能覆盖窗口隐藏时的 TIP_HIDDEN：用户把窗口收进托盘后，
+/// tooltip 是唯一还能提醒「有实例坏了」的入口。
+fn tooltip_text(visible: bool, running: usize, faults: usize) -> String {
+    if faults > 0 {
+        return if visible {
+            format!("BinTier · {faults} 个实例需要处理")
+        } else {
+            format!("BinTier · {faults} 个实例需要处理，右键查看")
+        };
+    }
+    if !visible {
+        return TIP_HIDDEN.to_string();
+    }
+    if running > 0 {
+        format!("BinTier · {running} 个实例运行中")
+    } else {
+        TIP_IDLE.to_string()
+    }
+}
+
+/// 重建菜单并更新提示语。
 pub fn refresh(app: &AppHandle) {
-    let (menu, running) = match build_menu(app) {
+    let (menu, running, faults) = match build_menu(app) {
         Ok(v) => v,
         Err(e) => {
             eprintln!("托盘菜单刷新失败：{e}");
@@ -130,14 +174,7 @@ pub fn refresh(app: &AppHandle) {
             .get_webview_window("main")
             .and_then(|w| w.is_visible().ok())
             .unwrap_or(false);
-        if visible {
-            let tip = if running > 0 {
-                format!("BinTier · {running} 个实例运行中")
-            } else {
-                TIP_IDLE.to_string()
-            };
-            let _ = tray.set_tooltip(Some(tip));
-        }
+        let _ = tray.set_tooltip(Some(tooltip_text(visible, running, faults)));
     }
 }
 
@@ -172,7 +209,7 @@ fn handle_instance_action(app: &AppHandle, action: &str, instance_id: &str) {
 
 /// 建托盘：图标 + 菜单 + 左键唤起 + 周期刷新线程。
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
-    let (menu, _) = build_menu(app)?;
+    let (menu, _, _) = build_menu(app)?;
 
     let mut builder = TrayIconBuilder::with_id(tray_id())
         .tooltip(TIP_IDLE)
@@ -212,6 +249,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     }
 
     builder.build(app)?;
+    // 启动时可能已经有异常实例：先刷一次，别让 tooltip 停在空闲文案。
+    refresh(app);
 
     // 周期刷新：UI 里启停实例后托盘菜单最多滞后 2 秒。进程退出时线程随进程消亡。
     let handle = app.clone();
@@ -229,9 +268,7 @@ pub fn reveal(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
-    if let Some(tray) = app.tray_by_id(&tray_id()) {
-        let _ = tray.set_tooltip(Some(TIP_IDLE));
-    }
+    refresh(app);
 }
 
 /// 只把主窗藏起来、更新托盘提示，不动实例。关窗询问框选「最小化」走这里。
@@ -239,9 +276,7 @@ pub fn hide_to_tray(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();
     }
-    if let Some(tray) = app.tray_by_id(&tray_id()) {
-        let _ = tray.set_tooltip(Some(TIP_HIDDEN));
-    }
+    refresh(app);
 }
 
 /// 优雅退出：先逐个停掉运行中的实例，再退出进程。
@@ -254,6 +289,11 @@ pub fn quit_stopping_all(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         if let Some(backend) = backend {
+            // 先记快照再停实例：顺序反过来就永远是空的，下次启动没得恢复。
+            // 快照失败不影响退出——顶多这次不恢复。
+            if let Err(e) = backend.save_last_running() {
+                eprintln!("退出前保存运行快照失败：{e}");
+            }
             match backend.list_instances() {
                 Ok(instances) => {
                     for inst in instances {
@@ -312,7 +352,7 @@ pub fn hook_close(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_menu_id, QuitFlag, ACT_START, ACT_STOP};
+    use super::{parse_menu_id, tooltip_text, QuitFlag, ACT_START, ACT_STOP, TIP_HIDDEN, TIP_IDLE};
 
     /// 默认值必须是「不退出」。
     ///
@@ -349,5 +389,28 @@ mod tests {
         // 未知动作前缀同样拒绝，防止未来加条目时误触发启停。
         assert!(parse_menu_id("remove:some-id").is_none());
         assert!(parse_menu_id(":").is_none());
+    }
+
+    /// 异常数必须压过「运行中」和「已隐藏」两种提示：
+    /// 窗口收进托盘后，tooltip 是唯一还能提醒用户处理故障的入口。
+    #[test]
+    fn fault_count_wins_in_tooltip() {
+        assert_eq!(
+            tooltip_text(true, 3, 1),
+            "BinTier · 1 个实例需要处理",
+            "可见时也要先说异常，而不是 3 个运行中"
+        );
+        assert_eq!(
+            tooltip_text(false, 0, 2),
+            "BinTier · 2 个实例需要处理，右键查看",
+            "隐藏时的固定提示必须让位给异常数"
+        );
+    }
+
+    #[test]
+    fn tooltip_falls_back_to_hidden_or_running() {
+        assert_eq!(tooltip_text(false, 2, 0), TIP_HIDDEN);
+        assert_eq!(tooltip_text(true, 2, 0), "BinTier · 2 个实例运行中");
+        assert_eq!(tooltip_text(true, 0, 0), TIP_IDLE);
     }
 }

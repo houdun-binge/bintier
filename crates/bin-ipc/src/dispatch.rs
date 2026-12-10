@@ -58,8 +58,12 @@ pub const COMMANDS: &[&str] = &[
     "instance_metrics",
     "instance_topology",
     "instance_node",
+    "instance_detail",
     "instance_routes",
     "instance_log",
+    "get_settings",
+    "update_settings",
+    "share_instance",
 ];
 
 /// 执行一条命令。
@@ -122,11 +126,24 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
         "instance_metrics" => out(backend.metrics(&req_str(&args, "instanceId")?)?),
         "instance_topology" => out(backend.topology(&req_str(&args, "instanceId")?)?),
         "instance_node" => out(backend.node(&req_str(&args, "instanceId")?)?),
+        "instance_detail" => out(backend.instance_detail(&req_str(&args, "instanceId")?)?),
         "instance_routes" => out(backend.routes(&req_str(&args, "instanceId")?)?),
         "instance_log" => {
             let id = req_str(&args, "instanceId")?;
             let lines = args.get("lines").and_then(Value::as_u64).map(|n| n as usize);
             out(backend.log_tail(&id, lines)?)
+        }
+
+        // -- 设置与分享 ---------------------------------------------------
+        "get_settings" => out(backend.settings()?),
+        "update_settings" => out(backend.update_settings(req(&args, "input")?)?),
+        "share_instance" => {
+            let id = req_str(&args, "instanceId")?;
+            let include_secret = args
+                .get("includeSecret")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            out(backend.share_instance(&id, include_secret)?)
         }
 
         other => Err(IpcError::new(
@@ -300,6 +317,28 @@ mod tests {
         assert_eq!(m["capacity"], 300);
         assert_eq!(m["samples"].as_array().unwrap().len(), 0);
         assert_eq!(m["rate"]["tx_bps"], 0);
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn detail_payload_wraps_metrics_topology_and_node() {
+        let (b, base) = backend();
+        let created = dispatch(
+            &b,
+            "create_instance",
+            json!({ "input": { "name": "a", "secret": "s", "ipv4": "10.1.1.1" } }),
+        )
+        .unwrap();
+        let id = created["id"].as_str().unwrap().to_string();
+
+        // 前端按这三个键取值，少一个就是运行时 undefined。
+        let d = dispatch(&b, "instance_detail", json!({ "instanceId": id })).unwrap();
+        assert_eq!(d["metrics"]["capacity"], 300);
+        assert_eq!(d["metrics"]["samples"].as_array().unwrap().len(), 0);
+        assert_eq!(d["topology"]["id"], id);
+        assert_eq!(d["topology"]["peers"].as_array().unwrap().len(), 0);
+        assert!(d["node"].is_null(), "未运行没有本机节点");
 
         let _ = std::fs::remove_dir_all(base);
     }

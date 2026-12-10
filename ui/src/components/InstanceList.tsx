@@ -141,6 +141,9 @@ export function InstanceList({
                   <div className="inst-name">{it.name}</div>
                   <div className="inst-meta">
                     <span className={`state state-${it.status.state}`}>{it.state_label}</span>
+                    {it.status.restart_count > 0 && (
+                      <span className="tag tag-warn">自动重启 {it.status.restart_count} 次</span>
+                    )}
                     {it.kind === 'relay' && <span className="tag">中转节点</span>}
                     {it.kind === 'proxy' && <span className="tag">无 TUN</span>}
                     {degraded && <span className="tag tag-warn">控制面失联</span>}

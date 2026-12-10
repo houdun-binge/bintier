@@ -24,7 +24,15 @@ pub fn require_elevated() -> Result<()> {
 /// TUN 组网必须管理员；这是给 UI「以管理员重启」按钮用的逃生口，
 /// 比让用户自己找 exe 右键「以管理员运行」靠谱得多。
 pub fn relaunch_elevated() -> Result<()> {
-    imp::relaunch_elevated()
+    imp::relaunch_elevated(&[])
+}
+
+/// 同上，但给新进程带上额外命令行参数。
+///
+/// 桌面端用它传「等旧进程退出」的标记：单实例锁上线后，提权重启必须让
+/// 新进程知道它是来接班的，而不是用户手滑二次双击。
+pub fn relaunch_elevated_with_args(extra_args: &[&str]) -> Result<()> {
+    imp::relaunch_elevated(extra_args)
 }
 
 #[cfg(windows)]
@@ -106,14 +114,14 @@ mod imp {
         s.encode_wide().chain(Some(0)).collect()
     }
 
-    pub fn relaunch_elevated() -> crate::error::Result<()> {
+    pub fn relaunch_elevated(extra_args: &[&str]) -> crate::error::Result<()> {
         use crate::error::PlatformError;
         let exe = std::env::current_exe()
             .map_err(|e| PlatformError::JobObject(format!("current_exe: {e}")))?;
         let dir = exe.parent().map(|p| p.to_path_buf());
         let verb = wide(std::ffi::OsStr::new("runas"));
         let file = wide(exe.as_os_str());
-        let params = wide(std::ffi::OsStr::new(""));
+        let params = wide(std::ffi::OsStr::new(&extra_args.join(" ")));
         let dir_w = dir.as_deref().map(|p| wide(p.as_os_str()));
 
         let rc = unsafe {
@@ -161,7 +169,7 @@ mod imp {
         }
     }
 
-    pub fn relaunch_elevated() -> crate::error::Result<()> {
+    pub fn relaunch_elevated(_extra_args: &[&str]) -> crate::error::Result<()> {
         Err(crate::error::PlatformError::NotSupported(
             "relaunch_elevated",
         ))
@@ -174,7 +182,7 @@ mod imp {
         false
     }
 
-    pub fn relaunch_elevated() -> crate::error::Result<()> {
+    pub fn relaunch_elevated(_extra_args: &[&str]) -> crate::error::Result<()> {
         Err(crate::error::PlatformError::NotSupported(
             "relaunch_elevated",
         ))

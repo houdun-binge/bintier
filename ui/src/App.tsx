@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { api, errorCode, errorText, getBridge } from './api';
+import { api, asIpcError, errorCode, errorText, getBridge } from './api';
 import { InstanceList } from './components/InstanceList';
 import { InstanceDialog } from './components/InstanceDialog';
 import { KernelCenterView } from './views/KernelCenterView';
+import { SettingsView } from './views/SettingsView';
 import { ServerDialog } from './components/ServerDialog';
+import { ShareDialog } from './components/ShareDialog';
+import { FaultHumanCard } from './components/FaultHumanCard';
 import { DetailPanel } from './components/DetailPanel';
 import { Topology } from './components/Topology';
 import { TrafficChart } from './components/TrafficChart';
@@ -12,11 +15,11 @@ import { PeerList } from './components/PeerList';
 import { DashboardView } from './views/DashboardView';
 import { useDashboard } from './hooks/useDashboard';
 import appIcon from './assets/app-icon.png';
-import { encodeShare } from './share';
 import { applyDiff } from './topology';
 import type {
   AppEvent,
   InstanceView,
+  IpcError,
   LogTail,
   MetricsTick,
   NodeInfo,
@@ -30,6 +33,8 @@ const CAPACITY = 300;
 interface Banner {
   kind: 'error' | 'info';
   text: string;
+  /** 结构化错误：有它就把 banner 渲染成人话卡，而不是一行码 + 日志。 */
+  error?: IpcError;
   /** 可选的补救动作（如 E5001 的「以管理员重启」）。 */
   action?: { label: string; run: () => void };
 }
@@ -39,7 +44,9 @@ export default function App() {
   const [instances, setInstances] = useState<InstanceView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** 两级视图：总览（默认）↔ 详情（三栏，沿用原布局）。 */
-  const [view, setView] = useState<'dashboard' | 'detail' | 'kernels'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'detail' | 'kernels' | 'settings'>(
+    'dashboard',
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
 
@@ -61,8 +68,12 @@ export default function App() {
   const [editTarget, setEditTarget] = useState<InstanceView | 'new' | null>(null);
   /** 服务器节点管理（对端地址簿）。 */
   const [serverOpen, setServerOpen] = useState(false);
+  /** 分享弹窗的目标实例 id；`null` = 关闭。 */
+  const [shareTarget, setShareTarget] = useState<string | null>(null);
   /** 点 X 后的关窗询问框：最小化到托盘 or 退出并关闭所有实例。 */
   const [closeAsk, setCloseAsk] = useState(false);
+  /** 点「启动」时才发现没提权：只在真的要起 TUN 实例时弹，不在首页常驻提醒。 */
+  const [elevateAsk, setElevateAsk] = useState<{ id: string; name: string } | null>(null);
 
   // 事件回调里需要「当前选中的实例」，但不能把 selectedId 塞进 effect 依赖，
   // 否则每次切换实例都会重新订阅一次监听。
@@ -84,15 +95,17 @@ export default function App() {
   const showError = useCallback(
     (e: unknown) => {
       const code = errorCode(e);
+      const error = asIpcError(e);
       if (code === 'E5001') {
         setBanner({
           kind: 'error',
           text: errorText(e),
+          error,
           action: { label: '以管理员重启', run: () => void restartElevated() },
         });
         return;
       }
-      setBanner({ kind: 'error', text: errorText(e) });
+      setBanner({ kind: 'error', text: errorText(e), error });
     },
     [restartElevated],
   );
@@ -186,7 +199,11 @@ export default function App() {
           }
           case 'fault': {
             if (ev.id !== selectedRef.current) break;
-            setBanner({ kind: 'error', text: `${ev.error.code} ${ev.error.message}` });
+            setBanner({
+              kind: 'error',
+              text: `${ev.error.code} ${ev.error.message}`,
+              error: ev.error,
+            });
             break;
           }
         }
@@ -262,35 +279,42 @@ export default function App() {
     if (!selectedId || !isRunning) return;
     let alive = true;
     const pull = async () => {
+      // 窗口不可见（最小化到托盘 / 切到别的应用）时跳过这一拍，
+      // 切回可见时由 visibilitychange 立即补一次。
+      if (document.visibilityState === 'hidden') return;
       try {
-        const [mv, topo, nd] = await Promise.all([
-          api.metrics(selectedId),
-          api.topology(selectedId),
-          api.node(selectedId),
-        ]);
+        // 一次 IPC、后端一把锁内只采一次样：metrics 与 topology 出自同一拍，
+        // peer 计数不会和吞吐曲线互相打架。
+        const detail = await api.detail(selectedId);
         if (!alive) return;
-        setTicks(mv.samples.slice(-CAPACITY));
-        setRate(mv.rate);
-        setLatency(mv.avg_latency_ms);
-        if (mv.traffic_source) setTrafficSource(mv.traffic_source);
-        setPeers(topo.peers);
+        setTicks(detail.metrics.samples.slice(-CAPACITY));
+        setRate(detail.metrics.rate);
+        setLatency(detail.metrics.avg_latency_ms);
+        if (detail.metrics.traffic_source) setTrafficSource(detail.metrics.traffic_source);
+        setPeers(detail.topology.peers);
         setCounts({
-          online: topo.diff.online,
-          p2p: topo.diff.p2p,
-          relay: topo.diff.relay,
-          unknown: topo.diff.unknown,
+          online: detail.topology.diff.online,
+          p2p: detail.topology.diff.p2p,
+          relay: detail.topology.diff.relay,
+          unknown: detail.topology.diff.unknown,
         });
-        setNode(nd);
+        setNode(detail.node);
         setTopoUpdatedAt(Date.now());
       } catch {
         // 采样失败由事件或下一轮兜底
       }
     };
-    void pull();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void pull();
+    };
+    // 首次拉取交给下面的「切换实例」effect：两个 effect 同拍触发时各采一次样，
+    // 会让后端白跑一趟。
     const t = setInterval(() => void pull(), 1500);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       alive = false;
       clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [selectedId, isRunning]);
 
@@ -307,11 +331,21 @@ export default function App() {
     (async () => {
       const running = isRunning;
       try {
-        const mv = await api.metrics(selectedId);
+        const detail = await api.detail(selectedId);
         if (!alive) return;
-        setTicks(mv.samples.slice(-CAPACITY));
-        setRate(mv.rate);
-        setLatency(mv.avg_latency_ms);
+        setTicks(detail.metrics.samples.slice(-CAPACITY));
+        setRate(detail.metrics.rate);
+        setLatency(detail.metrics.avg_latency_ms);
+        if (detail.metrics.traffic_source) setTrafficSource(detail.metrics.traffic_source);
+        setPeers(detail.topology.peers);
+        setCounts({
+          online: detail.topology.diff.online,
+          p2p: detail.topology.diff.p2p,
+          relay: detail.topology.diff.relay,
+          unknown: detail.topology.diff.unknown,
+        });
+        setNode(detail.node);
+        setTopoUpdatedAt(detail.node ? Date.now() : null);
       } catch {
         // 未运行时读不到曲线是正常状态，不弹错。
       }
@@ -319,20 +353,8 @@ export default function App() {
       if (!running) return;
 
       try {
-        const [topo, nd, rt] = await Promise.all([
-          api.topology(selectedId),
-          api.node(selectedId),
-          api.routes(selectedId),
-        ]);
+        const rt = await api.routes(selectedId);
         if (!alive) return;
-        setPeers(topo.peers);
-        setCounts({
-          online: topo.diff.online,
-          p2p: topo.diff.p2p,
-          relay: topo.diff.relay,
-          unknown: topo.diff.unknown,
-        });
-        setNode(nd);
         setRoutes(rt);
       } catch (e) {
         if (alive) showError(e);
@@ -388,9 +410,23 @@ export default function App() {
     [showError],
   );
 
+  /** TUN 虚拟网卡要管理员权限；relay / proxy 不需要，别误伤。 */
+  const needsElevation = useCallback(
+    (inst: Pick<InstanceView, 'kind'> | null | undefined): boolean =>
+      !!inst && inst.kind === 'tun' && system != null && !system.elevated,
+    [system],
+  );
+
   const onStart = useCallback(
-    (id: string) => withBusy(id, () => api.start(id)),
-    [withBusy],
+    (id: string) => {
+      const inst = instances.find((i) => i.id === id);
+      if (inst && needsElevation(inst)) {
+        setElevateAsk({ id: inst.id, name: inst.name });
+        return;
+      }
+      void withBusy(id, () => api.start(id));
+    },
+    [instances, needsElevation, withBusy],
   );
   const onStop = useCallback((id: string) => withBusy(id, () => api.stop(id)), [withBusy]);
   const onRestart = useCallback(
@@ -436,6 +472,12 @@ export default function App() {
         setBanner({ kind: 'info', text: `已保存 ${saved.name}` });
         return;
       }
+      // 向导勾了「创建后立即启动」也一样：先提醒提权，别让用户看到 E5001 才知道。
+      if (needsElevation(saved)) {
+        setBanner({ kind: 'info', text: `已创建 ${saved.name}，启动前需要管理员权限` });
+        setElevateAsk({ id: saved.id, name: saved.name });
+        return;
+      }
       // 向导第 4 步勾了「创建后立即启动」：创建与启动是两个 IPC，
       // 启动失败（缺内核 / 端口冲突 / 虚拟 IP 重复）不能让前面的创建白做，
       // 所以这里各自报错，并且失败时仍停在详情页让用户补条件。
@@ -452,33 +494,26 @@ export default function App() {
         }
       })();
     },
-    [showError],
+    [needsElevation, showError],
   );
 
   const onShare = useCallback(
     (id: string) => {
-      const view = instances.find((i) => i.id === id);
-      if (!view) return;
-      const link = encodeShare(view);
-      void (async () => {
-        try {
-          await navigator.clipboard.writeText(link);
-          setBanner({ kind: 'info', text: `已复制 ${view.name} 的分享链接（bin://）` });
-        } catch {
-          setBanner({ kind: 'info', text: link.slice(0, 80) + '…' });
-        }
-      })();
+      if (!instances.some((i) => i.id === id)) return;
+      setShareTarget(id);
     },
     [instances],
   );
 
   const runningCount = instances.filter((i) => i.status.state === 'running').length;
   // 全局异常感知：详情页里看不到总览的告警条，顶栏必须自己会亮。
-  // 口径与总览 buildAlerts 对齐：健康非正常 + 网段冲突；down 比 degraded 严重。
+  // 口径与总览「需处理」筛选一致：有故障 / 控制面失联 / 网段冲突。
+  // 不要用 `health !== healthy`：用户主动停止的实例 health 也是 down，
+  // 那样顶栏会常亮「异常」，点进去「需处理」却是空的。
   const alertCount = instances.filter(
-    (i) => i.health !== 'healthy' || (i.subnet_conflicts_with?.length ?? 0) > 0,
+    (i) => i.status.fault || i.health === 'degraded' || (i.subnet_conflicts_with?.length ?? 0) > 0,
   ).length;
-  const hasSevere = instances.some((i) => i.health === 'down');
+  const hasSevere = instances.some((i) => i.status.fault);
   /** 总览的筛选受控于顶栏：健康灯点一下 → 切到总览并直接亮出「需处理」。 */
   const [dashFilter, setDashFilter] = useState<'all' | 'running' | 'alert'>('all');
   const jumpToAlerts = useCallback(() => {
@@ -494,6 +529,33 @@ export default function App() {
     setSelectedId(id);
     setView('detail');
   }, []);
+
+  /**
+   * 详情页故障卡的主操作。只给「点一下就能推进」的故障配按钮：
+   * 缺内核去内核页、配置/端口问题直接打开编辑、提权问题直接重启。
+   * 其余故障（如崩溃循环）保留卡片说明，避免给出没有把握的动作。
+   */
+  const faultAction = (inst: InstanceView) => {
+    switch (inst.status.fault) {
+      case 'permission_required':
+        return { label: '以管理员重启', run: () => void restartElevated() };
+      case 'kernel_missing':
+      case 'kernel_not_executable':
+      case 'kernel_probe_failed':
+      case 'kernel_checksum_mismatch':
+      case 'kernel_unsupported':
+      case 'kernel_download_failed':
+        return { label: '打开内核中心', run: () => setView('kernels') };
+      case 'port_conflict':
+      case 'config_invalid':
+      case 'secret_unavailable':
+      case 'subnet_conflict':
+      case 'tun_name_in_use':
+        return { label: '编辑实例', run: () => setEditTarget(inst) };
+      default:
+        return undefined;
+    }
+  };
 
   return (
     <div className="app">
@@ -545,6 +607,13 @@ export default function App() {
             >
               内核
             </button>
+            <button
+              className={view === 'settings' ? 'is-on' : ''}
+              onClick={() => setView('settings')}
+              title="设置：开机自启、启动恢复、日志保留与环境信息"
+            >
+              设置
+            </button>
           </div>
           <button className="ghost" onClick={() => setServerOpen(true)} title="维护常用的对端地址，实例创建/编辑时直接选用">
             服务器
@@ -573,26 +642,53 @@ export default function App() {
       </header>
 
       {banner && (
-        <div className={`banner banner-${banner.kind}`}>
-          <span>{banner.text}</span>
-          {banner.action && (
-            <button
-              className="small"
-              onClick={() => {
-                banner.action?.run();
-                setBanner(null);
-              }}
-            >
-              {banner.action.label}
-            </button>
+        <div className={`banner banner-${banner.kind}${banner.error ? ' banner-fault' : ''}`}>
+          {banner.error ? (
+            <>
+              <FaultHumanCard
+                error={banner.error}
+                compact
+                action={
+                  banner.action
+                    ? {
+                        label: banner.action.label,
+                        run: () => {
+                          banner.action?.run();
+                          setBanner(null);
+                        },
+                      }
+                    : undefined
+                }
+              />
+              <button className="ghost small banner-close" onClick={() => setBanner(null)}>
+                关闭
+              </button>
+            </>
+          ) : (
+            <>
+              <span>{banner.text}</span>
+              {banner.action && (
+                <button
+                  className="small"
+                  onClick={() => {
+                    banner.action?.run();
+                    setBanner(null);
+                  }}
+                >
+                  {banner.action.label}
+                </button>
+              )}
+              <button className="ghost small" onClick={() => setBanner(null)}>
+                关闭
+              </button>
+            </>
           )}
-          <button className="ghost small" onClick={() => setBanner(null)}>
-            关闭
-          </button>
         </div>
       )}
 
-      {view === 'kernels' ? (
+      {view === 'settings' ? (
+        <SettingsView system={system} />
+      ) : view === 'kernels' ? (
         <KernelCenterView />
       ) : view === 'dashboard' ? (
         <DashboardView
@@ -608,7 +704,6 @@ export default function App() {
           onShare={onShare}
           onCreate={() => setEditTarget('new')}
           onOpenKernel={() => setView('kernels')}
-          onRestartElevated={() => void restartElevated()}
         />
       ) : (
         <div className="layout">
@@ -653,6 +748,14 @@ export default function App() {
                     {selected.running?.log_path ?? selected.dir}
                   </div>
                 </section>
+
+                {selected.status.fault && (
+                  <FaultHumanCard
+                    fault={selected.status.fault}
+                    title={`${selected.name} 需要处理`}
+                    action={faultAction(selected)}
+                  />
+                )}
 
                 <TrafficChart
                   samples={ticks}
@@ -706,7 +809,44 @@ export default function App() {
           onSaved={onSaved}
         />
       )}
+      {shareTarget &&
+        (() => {
+          const target = instances.find((i) => i.id === shareTarget);
+          return target ? (
+            <ShareDialog instance={target} onClose={() => setShareTarget(null)} />
+          ) : null;
+        })()}
       {serverOpen && <ServerDialog onClose={() => setServerOpen(false)} />}
+      {elevateAsk && (
+        <div className="modal-backdrop" onClick={() => setElevateAsk(null)}>
+          <div className="modal close-ask" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2>需要管理员权限</h2>
+            </div>
+            <div className="modal-body">
+              <p className="modal-sub">
+                「{elevateAsk.name}」使用 TUN 虚拟网卡组网，需要管理员权限才能启动。
+                中继和代理实例不受影响。
+              </p>
+              <p className="modal-sub dim">
+                以管理员身份重启后，回到这里点一次「启动」即可。
+              </p>
+            </div>
+            <div className="modal-foot close-ask-foot">
+              <button onClick={() => setElevateAsk(null)}>取消</button>
+              <button
+                className="primary"
+                onClick={() => {
+                  setElevateAsk(null);
+                  void restartElevated();
+                }}
+              >
+                以管理员重启
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {closeAsk && (
         <div className="modal-backdrop" onClick={() => setCloseAsk(false)}>
           <div className="modal close-ask" onClick={(e) => e.stopPropagation()}>

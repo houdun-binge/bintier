@@ -13,10 +13,10 @@ use tauri::{Emitter, Manager, State};
 use bin_config::ListenersSection;
 use bin_ipc::{
     AddServerInput, CreateInstanceInput, DashboardView, DownloadKernelInput, ImportKernelInput,
-    InstanceView, IpcError, KernelProgress, KernelView, LogTail, MetricsView, NetworkView,
-    NodeView, PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, ServerView,
-    SystemView, TopologyView, UpdateInstanceInput, UpdateServerInput, UpsertNetworkInput,
-    VerifyView,
+    InstanceDetailView, InstanceView, IpcError, KernelProgress, KernelView, LogTail, MetricsView,
+    NetworkView, NodeView, PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView,
+    ServerView, SettingsView, ShareLinkView, SystemView, TopologyView, UpdateInstanceInput,
+    UpdateServerInput, UpdateSettingsInput, UpsertNetworkInput, VerifyView,
 };
 
 use crate::AppState;
@@ -39,6 +39,32 @@ pub fn dispatch_cmd(
 #[tauri::command]
 pub fn system_info(state: State<'_, AppState>) -> Result<SystemView, IpcError> {
     state.backend.system_info()
+}
+
+/// 设置页读全局开关（开机自启、启动恢复、日志保留）。
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> Result<SettingsView, IpcError> {
+    state.backend.settings()
+}
+
+/// 增量保存设置。只传改动的字段，没传的保持原值。
+#[tauri::command]
+pub fn update_settings(
+    state: State<'_, AppState>,
+    input: UpdateSettingsInput,
+) -> Result<SettingsView, IpcError> {
+    state.backend.update_settings(input)
+}
+
+/// 生成实例分享链接。`includeSecret = true` 时由后端读凭据并打包进链接。
+#[tauri::command]
+pub fn share_instance(
+    state: State<'_, AppState>,
+    instance_id: String,
+    include_secret: Option<bool>,
+) -> Result<ShareLinkView, IpcError> {
+    state.backend
+        .share_instance(&instance_id, include_secret.unwrap_or(false))
 }
 
 /// 新建实例对话框的默认值来源（前端不要硬编码 11010）。
@@ -237,6 +263,15 @@ pub fn download_kernel(
 
 // -- 观测 -------------------------------------------------------------------
 
+/// 详情页一次拿全（metrics + topology + node），一次采样共用。
+#[tauri::command]
+pub fn instance_detail(
+    state: State<'_, AppState>,
+    instance_id: String,
+) -> Result<InstanceDetailView, IpcError> {
+    state.backend.instance_detail(&instance_id)
+}
+
 #[tauri::command]
 pub fn instance_metrics(
     state: State<'_, AppState>,
@@ -302,7 +337,9 @@ pub fn quit_and_stop_all(app: tauri::AppHandle) {
 /// 未分离的内核，避免双开抢端口。
 #[tauri::command]
 pub fn restart_elevated(app: tauri::AppHandle) -> Result<(), IpcError> {
-    bin_platform::relaunch_elevated().map_err(|e| {
+    // 带上自己的 PID：新进程要先等我们退出才能拿单实例锁（见 main.rs）。
+    let marker = format!("{}{}", crate::TAKEOVER_PID_ARG, std::process::id());
+    bin_platform::relaunch_elevated_with_args(&[marker.as_str()]).map_err(|e| {
         IpcError::fault(bin_state::FaultCode::PermissionRequired).with_detail(e.to_string())
     })?;
     // 用 Tauri 退出而不是 process::exit：后者不关窗口，任务栏会留幽灵条目。

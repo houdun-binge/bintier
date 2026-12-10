@@ -77,11 +77,20 @@ export function useDashboard(enabled: boolean) {
     let alive = true;
     void pull(true);
     const timer = setInterval(() => {
-      if (alive) void pull(false);
+      if (!alive) return;
+      // 窗口不可见（托盘 / 后台）时跳过：总览本来就不是实时安全监控，
+      // 切回可见时立即补一拍即可。
+      if (document.visibilityState === 'hidden') return;
+      void pull(false);
     }, REFRESH_MS);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void pull(false);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       alive = false;
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [enabled, pull]);
 

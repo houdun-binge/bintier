@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bin_config::time::now_iso8601;
 use bin_config::{
@@ -21,16 +21,17 @@ use bin_kernel::{KernelInstall, KernelVersion};
 use bin_rpc::RouteCost;
 use bin_state::{
     FaultCode, Health, InstanceState, InstanceStatus, MetricsRing, MetricsTick, PeerSnapshot, Rate,
-    DEFAULT_CAPACITY,
+    TopologyDiff, DEFAULT_CAPACITY,
 };
+use serde::{Deserialize, Serialize};
 
 use crate::dto::{
     AddServerInput, CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals,
-    DashboardView, DownloadKernelInput, ImportKernelInput, InstanceView, KernelView, LogTail,
-    MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue, PreflightReport,
-    PurgeEventsView, RemoteKernelView, RoutesView, RunningView, ServerView, SystemView,
-    TimelineEntry, TopologyView, UpdateInstanceInput, UpdateServerInput, UpsertNetworkInput,
-    VerifyView,
+    DashboardView, DownloadKernelInput, ImportKernelInput, InstanceDetailView, InstanceView,
+    KernelView, LogTail, MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue,
+    PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, RunningView, ServerView,
+    SettingsView, ShareLinkView, SystemView, TimelineEntry, TopologyView, UpdateInstanceInput,
+    UpdateServerInput, UpdateSettingsInput, UpsertNetworkInput, VerifyView,
 };
 use crate::error::{code, IpcError};
 use crate::events::AppEvent;
@@ -63,6 +64,10 @@ const TIMELINE_RETURN: usize = 24;
 /// 放盘上还能跨重启保留，顺带让桌面端看到 CLI 触发的事件。
 const TIMELINE_FILE: &str = "timeline.jsonl";
 
+/// 退出前「哪些实例在跑」的快照。`resume_on_launch` 打开时，下次启动照它拉起。
+/// 单独一个文件而不是塞进 global.bin.toml：这是运行态，不是用户设置。
+const LAST_RUNNING_FILE: &str = "last-running.json";
+
 /// 新建实例时顺延找空闲监听端口的上限。
 ///
 /// 40 个够覆盖「一台机器上开了几十条隧道」；再多说明端口规划本身有问题，
@@ -90,6 +95,16 @@ struct Inner {
     /// 每个实例最近一次采样失败的错误码。同码只记一条：
     /// 控制面失联时这里是 1Hz，不去重会把事件流刷成一片红。
     fault_seen: BTreeMap<String, String>,
+}
+
+/// `last-running.json`：正常退出前「哪些实例在跑」的快照。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct LastRunning {
+    /// 写快照的时刻（ISO 8601），只用于人看与排查。
+    #[serde(default)]
+    saved_at: String,
+    #[serde(default)]
+    ids: Vec<String>,
 }
 
 impl Backend {
@@ -177,7 +192,15 @@ impl Backend {
     /// 使用默认根目录 `~/.bintier`。
     pub fn from_env() -> Result<Self, IpcError> {
         let paths = BinPaths::resolve().map_err(IpcError::from)?;
-        Self::new(paths)
+        let backend = Self::new(paths)?;
+        // 启动时顺手清理过期日志。失败不影响启动：日志多占几 MB 不算故障。
+        if let Ok(settings) = backend.settings() {
+            backend.prune_logs(settings.log_retain_days);
+        }
+        // 上次是正常退出的话，按用户设置把当时还在跑的实例拉起来。
+        // 单个实例失败只落事件，不阻塞程序启动。
+        backend.resume_last_running();
+        Ok(backend)
     }
 
     /// 测试用：直接往事件流灌一条，走真实的 `record`（含环形截断）。
@@ -762,6 +785,70 @@ impl Backend {
         Ok(NodeView(node))
     }
 
+    /// 详情页一次拿全：一次采样同时产出 metrics 与 topology，再补一次 node。
+    ///
+    /// 和分别调三条命令相比：`easytier-cli` 子进程从 4 个降到 3 个，
+    /// 全局锁只进一次，而且曲线与拓扑来自同一时刻，不会短暂对不上。
+    pub fn instance_detail(&self, id: &str) -> Result<InstanceDetailView, IpcError> {
+        let mut inner = self.lock();
+        let running = inner.mgr.is_running(id);
+        let mut traffic_source = TrafficSource::None;
+        let mut topology = TopologyView {
+            id: id.to_string(),
+            diff: TopologyDiff::default(),
+            peers: Vec::new(),
+        };
+
+        if running {
+            let sample = inner.mgr.sample(id).map_err(IpcError::from)?;
+            traffic_source = sample.traffic_source;
+            inner.sources.insert(id.to_string(), sample.traffic_source);
+            let tick = MetricsTick {
+                at_ms: now_ms(),
+                tx_bytes: sample.tx_bytes,
+                rx_bytes: sample.rx_bytes,
+                latency_ms: sample.latency_ms,
+            };
+            inner
+                .metrics
+                .entry(id.to_string())
+                .or_insert_with(|| MetricsRing::new(DEFAULT_CAPACITY))
+                .push(tick);
+            topology.diff = sample.diff;
+            topology.peers = inner.mgr.peers_snapshot(id);
+        }
+
+        let metrics = {
+            let ring = inner.metrics.get(id);
+            MetricsView {
+                id: id.to_string(),
+                capacity: ring.map(MetricsRing::capacity).unwrap_or(DEFAULT_CAPACITY),
+                samples: ring.map(|r| r.iter().copied().collect()).unwrap_or_default(),
+                rate: ring.map(MetricsRing::latest_rate).unwrap_or_default(),
+                avg_latency_ms: ring.and_then(MetricsRing::avg_latency),
+                traffic_source,
+            }
+        };
+
+        // node 只影响「本机信息」这一块，读不到就退化为 None，不拖垮整条详情。
+        let node = if running {
+            inner
+                .mgr
+                .cli_client(id)
+                .ok()
+                .and_then(|c| c.node().ok())
+                .map(NodeView)
+        } else {
+            None
+        };
+
+        Ok(InstanceDetailView {
+            metrics,
+            topology,
+            node,
+        })
+    }
+
     pub fn routes(&self, id: &str) -> Result<RoutesView, IpcError> {
         let inner = self.lock();
         let routes = inner.mgr.cli_client(id)?.routes().map_err(IpcError::from)?;
@@ -1019,6 +1106,245 @@ impl Backend {
         Ok(inner.mgr.paths().instance_dir(&cfg.id).display().to_string())
     }
 
+    // -- 设置 ---------------------------------------------------------------
+
+    /// 设置页读到的全局开关 + 只读环境信息。
+    pub fn settings(&self) -> Result<SettingsView, IpcError> {
+        let inner = self.lock();
+        let global = inner.mgr.store().global().map_err(IpcError::from)?;
+        Ok(SettingsView {
+            auto_start: global.auto_start,
+            resume_on_launch: global.resume_on_launch,
+            log_retain_days: global.log_retain_days,
+            base_dir: inner.mgr.paths().base().display().to_string(),
+            app_version: env!("CARGO_PKG_VERSION").to_string(),
+            platform: bin_kernel::current_os().to_string(),
+            default_kernel_version: global.default_kernel_version,
+        })
+    }
+
+    /// 增量修改设置：字段缺省 = 不改。
+    ///
+    /// `auto_start` 先去写注册表，成功了才落配置——反过来会出现「界面上开着、
+    /// 实际开机不启动」的假状态。写注册表失败时返回 `B1007`，前端原样提示。
+    pub fn update_settings(&self, input: UpdateSettingsInput) -> Result<SettingsView, IpcError> {
+        let (view, prune_days) = {
+            let inner = self.lock();
+            let mut global = inner.mgr.store().global().map_err(IpcError::from)?;
+
+            if let Some(enabled) = input.auto_start {
+                if enabled != global.auto_start {
+                    bin_platform::set_auto_start(enabled).map_err(|e| {
+                        IpcError::new(
+                            code::AUTO_START,
+                            if enabled {
+                                "无法开启开机自启"
+                            } else {
+                                "无法关闭开机自启"
+                            },
+                            "确认当前用户对注册表 Run 键有写权限后重试",
+                        )
+                        .with_detail(e.to_string())
+                    })?;
+                    global.auto_start = enabled;
+                }
+            }
+
+            let mut prune_days = None;
+            if let Some(days) = input.log_retain_days {
+                // 0 天等于「每次启动删光日志」，把现场一起删掉就没法排查了。
+                let days = days.max(1);
+                if days != global.log_retain_days {
+                    global.log_retain_days = days;
+                    prune_days = Some(days);
+                }
+            }
+            if let Some(resume) = input.resume_on_launch {
+                global.resume_on_launch = resume;
+            }
+
+            inner
+                .mgr
+                .store()
+                .save_global(&global)
+                .map_err(IpcError::from)?;
+            let view = SettingsView {
+                auto_start: global.auto_start,
+                resume_on_launch: global.resume_on_launch,
+                log_retain_days: global.log_retain_days,
+                base_dir: inner.mgr.paths().base().display().to_string(),
+                app_version: env!("CARGO_PKG_VERSION").to_string(),
+                platform: bin_kernel::current_os().to_string(),
+                default_kernel_version: global.default_kernel_version,
+            };
+            (view, prune_days)
+        };
+
+        // 锁已释放再扫盘：prune_logs 自己也要拿这把锁。
+        if let Some(days) = prune_days {
+            self.prune_logs(days);
+        }
+        Ok(view)
+    }
+
+    /// 删除超过 `days` 天的内核日志。
+    ///
+    /// 只认 `instances/<id>/logs/core-*.log`：用户自己拷进数据目录的东西
+    /// 一律不碰。按修改时间而不是文件名判断——手工改名过的日志不该被误删。
+    /// 删除失败静默跳过，日志清理不值得阻塞启动。
+    pub fn prune_logs(&self, days: u32) {
+        let cutoff = SystemTime::now()
+            .checked_sub(Duration::from_secs(u64::from(days.max(1)) * 86_400));
+        let Some(cutoff) = cutoff else { return };
+
+        let inner = self.lock();
+        let Ok(entries) = std::fs::read_dir(inner.mgr.paths().instances_dir()) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let dir = entry.path().join("logs");
+            let Ok(files) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for file in files.flatten() {
+                let name = file.file_name().to_string_lossy().to_string();
+                if !name.starts_with("core-") || !name.ends_with(".log") {
+                    continue;
+                }
+                let Ok(meta) = file.metadata() else { continue };
+                let modified = meta.modified().unwrap_or(UNIX_EPOCH);
+                if modified < cutoff {
+                    let _ = std::fs::remove_file(file.path());
+                }
+            }
+        }
+    }
+
+    /// 生成 `bin://` 分享链接。含密钥时由后端读凭据，明文不经过前端。
+    pub fn share_instance(
+        &self,
+        id: &str,
+        include_secret: bool,
+    ) -> Result<ShareLinkView, IpcError> {
+        let inner = self.lock();
+        let view = inner.view(id)?;
+        let secret = if include_secret {
+            Some(inner.mgr.network_secret(id).map_err(IpcError::from)?)
+        } else {
+            None
+        };
+        let includes_secret = secret.as_deref().is_some_and(|s| !s.trim().is_empty());
+        Ok(ShareLinkView {
+            link: crate::share::encode(&view, secret.as_deref()),
+            includes_secret,
+        })
+    }
+
+    // -- 启动恢复 ------------------------------------------------------------
+
+    /// 退出前记下「现在谁在跑」，供下次启动恢复。
+    ///
+    /// 关掉开关时顺手删掉旧快照：否则用户重新打开开关后，会被恢复成
+    /// 很久以前那一批实例，看起来像幽灵启动。
+    pub fn save_last_running(&self) -> Result<(), IpcError> {
+        let (path, enabled, ids) = {
+            let inner = self.lock();
+            let global = inner.mgr.store().global().map_err(IpcError::from)?;
+            (
+                inner.mgr.paths().base().join(LAST_RUNNING_FILE),
+                global.resume_on_launch,
+                inner.mgr.running_ids(),
+            )
+        };
+        if !enabled {
+            let _ = std::fs::remove_file(&path);
+            return Ok(());
+        }
+        let snapshot = LastRunning {
+            saved_at: now_iso8601(),
+            ids,
+        };
+        let body = serde_json::to_string_pretty(&snapshot)
+            .map_err(|e| IpcError::internal(format!("last-running serialize: {e}")))?;
+        // 先写临时文件再改名：退出途中断电时不会留下半截 JSON。
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, body)
+            .map_err(|e| IpcError::internal(format!("{}: {e}", tmp.display())))?;
+        std::fs::rename(&tmp, &path)
+            .map_err(|e| IpcError::internal(format!("{}: {e}", path.display())))?;
+        Ok(())
+    }
+
+    /// 启动时恢复上次运行的实例，返回真正拉起的个数。
+    ///
+    /// 快照读一次就删：恢复过程中程序再崩溃，不应该在下次启动继续重演。
+    /// `resume_on_launch` 关掉时只消费不执行，与 `save_last_running` 的语义一致。
+    pub fn resume_last_running(&self) -> usize {
+        let (path, enabled) = {
+            let inner = self.lock();
+            let enabled = inner
+                .mgr
+                .store()
+                .global()
+                .map(|g| g.resume_on_launch)
+                .unwrap_or(false);
+            (inner.mgr.paths().base().join(LAST_RUNNING_FILE), enabled)
+        };
+        if !path.exists() {
+            return 0;
+        }
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("[bintier] 读取 {} 失败：{e}", path.display());
+                return 0;
+            }
+        };
+        let _ = std::fs::remove_file(&path);
+        if !enabled {
+            return 0;
+        }
+        let snapshot: LastRunning = serde_json::from_str(&raw).unwrap_or(LastRunning {
+            saved_at: String::new(),
+            ids: Vec::new(),
+        });
+
+        let mut started = 0;
+        for id in snapshot.ids {
+            // 分离式内核可能还活着（上次是宿主被强杀）：已经跑着就别再拉一次。
+            if self.lock().mgr.is_running(&id) {
+                started += 1;
+                continue;
+            }
+            match self.start_instance(&id) {
+                Ok(_) => started += 1,
+                Err(e) => {
+                    let name = self
+                        .instance(&id)
+                        .map(|v| v.name)
+                        .unwrap_or_else(|_| id.clone());
+                    self.lock().record(
+                        "warn",
+                        "fault",
+                        Some(&id),
+                        &name,
+                        format!("恢复上次运行的实例失败：{} {}", e.code, e.message),
+                    );
+                }
+            }
+        }
+        if started > 0 {
+            self.lock().record(
+                "info",
+                "lifecycle",
+                None,
+                "system",
+                format!("已恢复上次运行的 {started} 个实例"),
+            );
+        }
+        started
+    }
+
     // -- 轮询（由上层 1Hz 线程调用） -----------------------------------------
 
     /// 走一遍所有运行中实例：回收进程、采样拓扑与计数、产出增量事件。
@@ -1026,14 +1352,28 @@ impl Backend {
     /// 没有运行中的实例时几乎零成本（只锁一次 + 一次空 map 遍历）。
     pub fn poll(&self) -> Vec<AppEvent> {
         let mut inner = self.lock();
-        let ids = inner.mgr.running_ids();
+        // 退避窗口里的实例也要走一拍，否则崩溃实例永远等不到重拉。
+        let ids = inner.mgr.poll_ids();
         let mut out = Vec::new();
 
         for id in ids {
             // 1) 进程是否已退出
-            if inner.mgr.tick(&id).is_some() {
+            if let Some(status) = inner.mgr.tick(&id) {
+                // 自动重启刚把内核拉起来：给它和手动启动一样的 RPC 宽限期，
+                // 否则下一拍采样必然报「控制面不可达」，事件流里全是假告警。
+                // 重拉成功时 tick 返回的是 Running + 非零 restart_count，因此
+                // 两种形态都要记一次宽限起点。
+                if status.state == InstanceState::Starting || status.restart_count > 0 {
+                    inner.started_at.insert(id.clone(), now_ms());
+                }
                 inner.metrics.remove(&id);
                 inner.push_status(&id, &mut out);
+                continue;
+            }
+
+            // 1.2) 退避窗口里没有进程，采样必然失败。跳过这一拍，
+            //      否则用户会在两次重试之间收到一串「控制面不可达」的假故障。
+            if inner.mgr.awaiting_restart(&id) {
                 continue;
             }
 
@@ -2006,6 +2346,22 @@ mod tests {
     }
 
     #[test]
+    fn detail_view_is_empty_before_running() {
+        let (b, base) = backend();
+        let v = b.create_instance(input("home-lan")).unwrap();
+        let d = b.instance_detail(&v.id).unwrap();
+        assert_eq!(d.metrics.id, v.id);
+        assert!(d.metrics.samples.is_empty(), "未运行不该有曲线");
+        assert_eq!(d.metrics.rate, Rate::default());
+        assert_eq!(d.topology.id, v.id);
+        assert!(d.topology.peers.is_empty());
+        assert_eq!(d.topology.diff.online, 0);
+        assert!(d.node.is_none(), "未运行读不到本机节点");
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
     fn status_event_is_emitted_once_per_state_change() {
         let (b, base) = backend();
         let v = b.create_instance(input("home-lan")).unwrap();
@@ -2392,6 +2748,97 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(e.code, code::BAD_INPUT);
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn settings_roundtrip_clamps_and_persists() {
+        let (b, base) = backend();
+        let s = b.settings().unwrap();
+        assert!(!s.auto_start);
+        assert!(!s.resume_on_launch);
+        assert!(s.log_retain_days >= 1);
+        assert_eq!(s.base_dir, base.display().to_string());
+
+        // 只改一个字段：其余保持原样；0 天被夹到 1，避免删光现场。
+        let s = b
+            .update_settings(UpdateSettingsInput {
+                resume_on_launch: Some(true),
+                log_retain_days: Some(0),
+                auto_start: None,
+            })
+            .unwrap();
+        assert!(s.resume_on_launch);
+        assert_eq!(s.log_retain_days, 1);
+
+        // 新开一个 Backend 读同一目录，确认真的落盘了。
+        let again = Backend::new(BinPaths::with_base(&base)).unwrap();
+        let s = again.settings().unwrap();
+        assert!(s.resume_on_launch);
+        assert_eq!(s.log_retain_days, 1);
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn share_link_carries_secret_only_when_asked() {
+        let (b, base) = backend();
+        let v = b.create_instance(input("alpha")).unwrap();
+
+        let plain = b.share_instance(&v.id, false).unwrap();
+        assert!(plain.link.starts_with("bin://"));
+        assert!(!plain.includes_secret);
+        assert!(!plain.link.contains("s3cret"));
+
+        let full = b.share_instance(&v.id, true).unwrap();
+        assert!(full.includes_secret);
+        assert_ne!(plain.link, full.link);
+        // 链接是 base64，但绝不该出现明文密钥。
+        assert!(!full.link.contains("s3cret"), "链接不能明文暴露密钥");
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn prune_logs_removes_only_stale_core_logs() {
+        let (b, base) = backend();
+        let v = b.create_instance(input("alpha")).unwrap();
+        let logs = BinPaths::with_base(&base).logs_dir(&v.id);
+        std::fs::create_dir_all(&logs).unwrap();
+        std::fs::write(logs.join("core-20261210T000000Z.log"), "fresh\n").unwrap();
+        std::fs::write(logs.join("keep-me.txt"), "user file\n").unwrap();
+
+        b.prune_logs(7);
+        assert!(logs.join("core-20261210T000000Z.log").exists(), "新日志必须保留");
+        assert!(logs.join("keep-me.txt").exists(), "非内核日志一律不碰");
+
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn last_running_snapshot_is_consumed_once() {
+        let (b, base) = backend();
+        b.update_settings(UpdateSettingsInput {
+            resume_on_launch: Some(true),
+            ..Default::default()
+        })
+        .unwrap();
+        // 没有运行中的实例时写空快照；恢复必须返回 0 且把文件吃掉。
+        b.save_last_running().unwrap();
+        let path = base.join(LAST_RUNNING_FILE);
+        assert!(path.exists());
+        assert_eq!(b.resume_last_running(), 0);
+        assert!(!path.exists(), "快照只能消费一次");
+
+        // 关掉开关后不应该再留下快照。
+        b.update_settings(UpdateSettingsInput {
+            resume_on_launch: Some(false),
+            ..Default::default()
+        })
+        .unwrap();
+        b.save_last_running().unwrap();
+        assert!(!path.exists());
 
         let _ = std::fs::remove_dir_all(base);
     }

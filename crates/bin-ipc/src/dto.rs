@@ -275,6 +275,20 @@ pub struct TopologyView {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NodeView(pub NodeInfo);
 
+/// 详情页一次拿全的三个视图。
+///
+/// 前端原先分别调 `instance_metrics` / `instance_topology` / `instance_node`，
+/// 而 metrics 与 topology 各自又会采样一次——同一个 1.5s 周期里最多四个
+/// `easytier-cli` 子进程排在同一把全局锁上。合成一条后 metrics 与 topology
+/// 共用同一份采样，子进程减半，且数据来自同一时刻。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstanceDetailView {
+    pub metrics: MetricsView,
+    pub topology: TopologyView,
+    /// 读不到 node 不算失败：详情页其余部分照常展示。
+    pub node: Option<NodeView>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RoutesView(pub Vec<RouteInfo>);
 
@@ -511,6 +525,41 @@ pub struct SystemView {
     pub kernel_download_enabled: bool,
     pub instance_count: usize,
     pub running_count: usize,
+}
+
+/// 设置页读到的全局开关。
+///
+/// 只放**真的会改变行为**的字段：theme / locale 还没有对应的界面能力，
+/// 放进来只会让设置页出现两个点了没反应的开关。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettingsView {
+    pub auto_start: bool,
+    pub resume_on_launch: bool,
+    pub log_retain_days: u32,
+    pub base_dir: String,
+    pub app_version: String,
+    pub platform: String,
+    pub default_kernel_version: String,
+}
+
+/// 修改设置。字段缺省 = 不改，避免前端每次都要回传整张表。
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateSettingsInput {
+    #[serde(default)]
+    pub auto_start: Option<bool>,
+    #[serde(default)]
+    pub resume_on_launch: Option<bool>,
+    #[serde(default)]
+    pub log_retain_days: Option<u32>,
+}
+
+/// 一条分享链接。链接本身由后端拼（含密钥时要读平台凭据），前端只展示。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShareLinkView {
+    pub link: String,
+    /// 链接里是否真的带了密钥。前端据此显示「对方不用再问密钥」的提示。
+    pub includes_secret: bool,
 }
 
 #[cfg(test)]

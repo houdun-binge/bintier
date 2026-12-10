@@ -16,8 +16,10 @@ import type {
   NodeInfo,
   RouteInfo,
   ServerView,
+  SettingsView,
   TopologyView,
 } from './types';
+import { encodeShare } from './share';
 
 const BOOT = Date.now();
 
@@ -72,13 +74,15 @@ const instances: InstanceView[] = [
     status: {
       id: 'inst-game',
       kernel_version: '2.6.4',
-      state: 'stopped',
+      state: 'faulted',
       rpc_unreachable: false,
       rpc_port: 0,
       since: isoAgo(1000 * 60 * 60 * 3),
       restart_count: 1,
+      // DEMO 里留一个真实形状的故障，方便直接看到人话卡与「需处理」筛选。
+      fault: 'port_conflict',
     },
-    state_label: '已停止',
+    state_label: '启动失败',
     health: 'down',
     health_label: '未运行',
     running: undefined,
@@ -302,6 +306,17 @@ export function createMockBridge() {
   const sortServers = () =>
     mockServers.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
+  /** 全局设置只活在内存里；DEMO 重启后回到默认值。 */
+  let mockSettings: SettingsView = {
+    auto_start: false,
+    resume_on_launch: true,
+    log_retain_days: 14,
+    base_dir: '~/.bintier',
+    app_version: '1.0.9',
+    platform: 'windows',
+    default_kernel_version: '2.6.4',
+  };
+
   const ensureTimer = () => {
     if (timer !== undefined) return;
     timer = window.setInterval(() => {
@@ -417,6 +432,36 @@ export function createMockBridge() {
 
       case 'purge_events':
         return { removed: 0, kept: 0 } as T;
+
+      case 'get_settings':
+        // 默认内核跟着内核列表走，避免设置页和内核页各说一套。
+        return {
+          ...mockSettings,
+          default_kernel_version: kernels.find((k) => k.is_default)?.version ?? '2.6.4',
+        } as T;
+
+      case 'update_settings': {
+        const input = (args?.input ?? {}) as {
+          autoStart?: boolean;
+          resumeOnLaunch?: boolean;
+          logRetainDays?: number;
+        };
+        if (input.autoStart !== undefined) mockSettings.auto_start = input.autoStart;
+        if (input.resumeOnLaunch !== undefined)
+          mockSettings.resume_on_launch = input.resumeOnLaunch;
+        if (input.logRetainDays !== undefined)
+          mockSettings.log_retain_days = Math.max(1, input.logRetainDays);
+        return call('get_settings', args) as T;
+      }
+
+      case 'share_instance': {
+        if (!found) throw { code: 'B1004', message: '找不到该实例' };
+        const includeSecret = Boolean(args?.includeSecret);
+        return {
+          link: encodeShare(found, includeSecret ? 'demo-network-secret' : undefined),
+          includes_secret: includeSecret && found.has_secret,
+        } as T;
+      }
 
       case 'dashboard_summary': {
         const last = ring[ring.length - 1];
@@ -579,6 +624,46 @@ export function createMockBridge() {
             rx_bps: Math.max(0, last.rx_bytes - prev.rx_bytes),
           },
           avg_latency_ms: 18.4,
+        } as unknown as T;
+      }
+
+      case 'instance_detail': {
+        const running = found?.status.state === 'running';
+        if (!running) {
+          return {
+            metrics: {
+              id,
+              capacity: 300,
+              samples: [],
+              rate: { tx_bps: 0, rx_bps: 0 },
+              avg_latency_ms: undefined,
+              traffic_source: 'none',
+            },
+            topology: {
+              id,
+              diff: { upserts: [], removed: [], online: 0, p2p: 0, relay: 0, unknown: 0 },
+              peers: [],
+            },
+            node: null,
+          } as unknown as T;
+        }
+        const samples = ring.slice(-300);
+        const last = samples[samples.length - 1];
+        const prev = samples[samples.length - 2] ?? last;
+        return {
+          metrics: {
+            id,
+            capacity: 300,
+            samples,
+            rate: {
+              tx_bps: Math.max(0, last.tx_bytes - prev.tx_bytes),
+              rx_bps: Math.max(0, last.rx_bytes - prev.rx_bytes),
+            },
+            avg_latency_ms: 18.4,
+            traffic_source: 'stats',
+          },
+          topology: { ...topology, id },
+          node: { ...node },
         } as unknown as T;
       }
 

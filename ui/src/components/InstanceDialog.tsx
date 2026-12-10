@@ -137,6 +137,46 @@ function ShareImport({ onApply }: { onApply: (p: ReturnType<typeof decodeShare>)
 /** 四步向导的步骤名。编辑态不走向导（默认配置已经存在，逐字段改更直接）。 */
 const STEPS = ['基础', '网络', '传输', '确认'] as const;
 
+/** 新建前的场景选择：先问「你要做什么」，再决定表单默认值与起始步骤。 */
+type Scenario = 'join' | 'create' | 'server' | 'proxy';
+
+const SCENARIOS: {
+  id: Scenario;
+  glyph: string;
+  title: string;
+  desc: string;
+  hint: string;
+}[] = [
+  {
+    id: 'join',
+    glyph: '↪',
+    title: '加入已有网络',
+    desc: '朋友发来一条 bin:// 链接，粘贴即可入网。',
+    hint: '推荐先选这个',
+  },
+  {
+    id: 'create',
+    glyph: '＋',
+    title: '创建新网络',
+    desc: '当第一台节点：定好网络名与密钥，再让其他人加入。',
+    hint: '',
+  },
+  {
+    id: 'server',
+    glyph: '◎',
+    title: '连接服务器节点',
+    desc: '已有公网服务器 / 中转节点，填地址后通过 TUN 组网。',
+    hint: '',
+  },
+  {
+    id: 'proxy',
+    glyph: '◌',
+    title: '仅开 SOCKS5 代理',
+    desc: '不创建虚拟网卡、不需要管理员；本机应用走代理进虚拟网。',
+    hint: '免提权',
+  },
+];
+
 /** 与默认值不同的高级项数量——确认页用它回答「我到底改了什么」。 */
 function advancedDiffCount(a: AdvancedFlags): number {
   const base = defaultAdvanced();
@@ -165,6 +205,8 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
   const [touchedNet, setTouchedNet] = useState(editing);
   const [advOpen, setAdvOpen] = useState(false);
   const [step, setStep] = useState(0);
+  /** 新建时的场景；`null` = 还在选场景。编辑态恒为 null 且不展示。 */
+  const [scenario, setScenario] = useState<Scenario | null>(null);
   const [startAfter, setStartAfter] = useState(true);
   const [installedKernels, setInstalledKernels] = useState<KernelView[]>([]);
   /** 服务器节点地址簿（顶栏「服务器」页维护），供 peers 下拉快选。 */
@@ -218,6 +260,47 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
+
+  /**
+   * 选场景 = 把「最常用的一组默认值」填好，并直接跳到最相关的一步。
+   *
+   * 只改与场景相关的字段，名称/密钥留给用户填；重复选择场景会重置成
+   * 该场景的干净默认值，避免上一场景的端口/模式残留。
+   */
+  const applyScenario = (s: Scenario) => {
+    const firstServer = servers[0]?.addr ?? '';
+    setScenario(s);
+    setErr(null);
+    if (s === 'join') {
+      setForm({ ...emptyForm(), kind: 'tun', dhcp: true, peers: '' });
+      setTouchedNet(false);
+      setStep(0);
+      return;
+    }
+    if (s === 'create') {
+      setForm({ ...emptyForm(), kind: 'tun', dhcp: true, peers: '' });
+      setTouchedNet(false);
+      setStep(0);
+      return;
+    }
+    if (s === 'server') {
+      setForm({ ...emptyForm(), kind: 'tun', dhcp: true, peers: firstServer });
+      setTouchedNet(false);
+      // 名称与密钥在第一步，跳过去会留下一个无法提交的表单。
+      // 服务器地址已经预填，用户在第二步核对即可。
+      setStep(0);
+      return;
+    }
+    setForm({
+      ...emptyForm(),
+      kind: 'proxy',
+      dhcp: true,
+      socks5Port: '1080',
+      peers: firstServer,
+    });
+    setTouchedNet(false);
+    setStep(0);
+  };
 
   async function submit() {
     if (!canSave) return;
@@ -565,30 +648,83 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
     </div>
   );
 
+  /** 先选场景：四张卡片各回答一种「我要做什么」。 */
+  function renderScenarioPicker() {
+    return (
+      <div className="scenario-picker">
+        <p className="scenario-lead">
+          你这次想做什么？选一个，下面只填这个场景真正需要的字段。
+        </p>
+        <div className="scenario-grid">
+          {SCENARIOS.map((s) => (
+            <button
+              type="button"
+              key={s.id}
+              className="scenario-card"
+              onClick={() => applyScenario(s.id)}
+            >
+              <span className="scenario-glyph" aria-hidden>
+                {s.glyph}
+              </span>
+              <span className="scenario-body">
+                <span className="scenario-title">
+                  {s.title}
+                  {s.hint && <em className="scenario-hint">{s.hint}</em>}
+                </span>
+                <span className="scenario-desc">{s.desc}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="dim small scenario-foot">
+          不确定选哪个？第一次用就选「加入已有网络」，把对方发来的链接粘贴进来即可。
+        </p>
+      </div>
+    );
+  }
+
   /** 逐步渲染：每步只放这一类决策需要的字段。 */
   function renderStep() {
     if (step === 0) {
       return (
         <>
-          <ShareImport
-            onApply={(p) => {
-              setForm((f) => ({
-                ...f,
-                name: p.name || f.name,
-                networkName: p.network_name || p.name || f.networkName,
-                secret: p.secret ?? f.secret,
-                ipv4: p.ipv4 ?? '',
-                dhcp: p.dhcp ?? true,
-                tcp: String(p.listeners?.tcp ?? 11010),
-                udp: String(p.listeners?.udp ?? 11010),
-                wg: String(p.listeners?.wg ?? 0),
-                ws: !!p.listeners?.ws,
-                peers: (p.peers ?? []).join('\n'),
-                proxyNetworks: (p.proxy_networks ?? []).join('\n'),
-              }));
-              setTouchedNet(true);
-            }}
-          />
+          {scenario === 'join' && (
+            <>
+              <div className="scenario-tip">
+                把朋友发来的 <span className="mono">bin://</span> 链接粘到下面，名称、网络名、
+                服务器会自动填好；链接不含密钥时再向对方要密钥。
+              </div>
+              <ShareImport
+                onApply={(p) => {
+                  setForm((f) => ({
+                    ...f,
+                    name: p.name || f.name,
+                    networkName: p.network_name || p.name || f.networkName,
+                    secret: p.secret ?? f.secret,
+                    ipv4: p.ipv4 ?? '',
+                    dhcp: p.dhcp ?? true,
+                    tcp: String(p.listeners?.tcp ?? 11010),
+                    udp: String(p.listeners?.udp ?? 11010),
+                    wg: String(p.listeners?.wg ?? 0),
+                    ws: !!p.listeners?.ws,
+                    peers: (p.peers ?? []).join('\n'),
+                    proxyNetworks: (p.proxy_networks ?? []).join('\n'),
+                  }));
+                  setTouchedNet(true);
+                }}
+              />
+            </>
+          )}
+          {scenario === 'server' && (
+            <div className="scenario-tip">
+              先给实例起个名字并填好网络密钥；服务器地址已从地址簿预填，下一步核对即可。
+            </div>
+          )}
+          {scenario === 'proxy' && (
+            <div className="scenario-tip">
+              免提权模式：先填名称和网络密钥，下一步确认 SOCKS5 端口与服务器地址。
+            </div>
+          )}
           <div className="form-grid">
             {fieldName}
             {fieldNetName}
@@ -701,16 +837,32 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
           <h2>{editing ? `编辑 ${instance!.name}` : '新建实例'}</h2>
           {!editing && (
             <span className="dim small wizard-progress">
-              第 {step + 1} / {STEPS.length} 步
+              {scenario === null
+                ? '先选场景'
+                : `${SCENARIOS.find((s) => s.id === scenario)?.title ?? ''} · 第 ${step + 1} / ${STEPS.length} 步`}
             </span>
           )}
           <div className="flex-1" />
+          {!editing && scenario !== null && (
+            <button
+              className="ghost small"
+              onClick={() => {
+                setScenario(null);
+                setStep(0);
+                setErr(null);
+              }}
+              disabled={busy}
+              title="回到场景选择（已填内容会在选择新场景后重置）"
+            >
+              重选场景
+            </button>
+          )}
           <button className="ghost small" onClick={onClose} disabled={busy}>
             关闭
           </button>
         </header>
 
-        {!editing && (
+        {!editing && scenario !== null && (
           <ol className="wizard-steps">
             {STEPS.map((label, i) => (
               <li
@@ -763,6 +915,8 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
                 <AdvancedFields value={form.advanced} onChange={(next) => set('advanced', next)} />
               )}
             </>
+          ) : scenario === null ? (
+            renderScenarioPicker()
           ) : (
             renderStep()
           )}
@@ -775,12 +929,12 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
             取消
           </button>
           <div className="flex-1" />
-          {!editing && step > 0 && (
+          {!editing && scenario !== null && step > 0 && (
             <button className="ghost" onClick={() => setStep(step - 1)} disabled={busy}>
               上一步
             </button>
           )}
-          {editing || lastStep ? (
+          {!editing && scenario === null ? null : editing || lastStep ? (
             <button onClick={submit} disabled={!canSave}>
               {busy ? '保存中…' : editing ? '保存修改' : startAfter ? '创建并启动' : '创建'}
             </button>

@@ -10,6 +10,12 @@ description = "BinTier 桌面端（Tauri 2 外壳，命令层在 bin-ipc）"
 # （mingw/GNU）共用一个 lock 与 profile。根 Cargo.toml 里已 exclude 本目录。
 [workspace]
 
+# 产物名就是用户看到的进程名。保持 `BinTier.exe`（而不是包名
+# bintier-desktop.exe），任务管理器里才和窗口标题一致。
+[[bin]]
+name = "BinTier"
+path = "src/main.rs"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -20,3 +26,5 @@ bin-platform = { path = "../bin-platform" }
 bin-state = { path = "../bin-state" }
 serde_json = "1"
 tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
