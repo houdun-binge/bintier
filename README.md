@@ -10,6 +10,33 @@ EasyTier 2.6.4 的 Windows 桌面管理器。用图形界面替代手写 TOML �
   <sub><b>官网 <a href="https://wenwu.me">wenwu.me</a></b> · 作者主页 · 姊妹项目 <a href="https://gitee.com/Ru_Liu/bineasytier">BinEasyTier</a></sub>
 </p>
 
+## 界面一览
+
+<p align="center">
+  <a href="docs/screenshots/01-overview.png"><img src="docs/screenshots/01-overview.png" alt="总览：状态带 + 实例卡片 + 网络侧栏" width="720"></a>
+  <br>
+  <sub><b>总览</b> —— 一条状态带（运行中 / 在线节点 / 直连·中转 / 吞吐 / 延迟）+ 实例卡片网格 + 网络分组侧栏</sub>
+</p>
+
+<p align="center">
+  <table>
+    <tr>
+      <td width="50%"><a href="docs/screenshots/02-topology.png"><img src="docs/screenshots/02-topology.png" alt="详情：拓扑节点与流量曲线" width="340"></a></td>
+      <td width="50%"><a href="docs/screenshots/03-kernel.png"><img src="docs/screenshots/03-kernel.png" alt="内核管理：已装版本与在线下载" width="340"></a></td>
+    </tr>
+    <tr>
+      <td align="center"><sub><b>详情</b> —— 实时拓扑、1Hz 流量曲线、路由表与日志</sub></td>
+      <td align="center"><sub><b>内核管理</b> —— 多版本共存、在线下载、一键校验</sub></td>
+    </tr>
+  </table>
+</p>
+
+<p align="center">
+  <a href="docs/screenshots/04-new-instance.png"><img src="docs/screenshots/04-new-instance.png" alt="新建实例四步向导" width="720"></a>
+  <br>
+  <sub><b>新建实例</b> —— 四步向导（基础 → 网络 → 传输 → 确认），支持 <code>bin://</code> 分享串快速填入</sub>
+</p>
+
 ---
 
 ## 目录结构
