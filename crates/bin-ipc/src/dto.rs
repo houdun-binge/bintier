@@ -194,6 +194,30 @@ pub struct ImportKernelInput {
     pub cli_path: String,
 }
 
+/// 远端可下载内核（GitHub Releases 目录）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteKernelView {
+    pub version: String,
+    /// `stable` / `prerelease`。
+    pub channel: String,
+    /// GitHub tag，如 `v2.6.4`。
+    pub tag: String,
+    pub published_at: String,
+    pub asset_name: String,
+    pub asset_size: u64,
+    pub download_url: String,
+    pub html_url: String,
+    /// 本机是否已装同版本。
+    pub installed: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadKernelInput {
+    /// 要下载的版本号，如 `2.6.4`。必须在 `list_remote_kernels` 结果里出现过。
+    pub version: String,
+}
+
 // ---------------------------------------------------------------------------
 // 观测
 // ---------------------------------------------------------------------------

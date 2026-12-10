@@ -13,6 +13,7 @@ pub enum FaultCode {
     KernelProbeFailed,
     KernelChecksumMismatch,
     KernelUnsupported,
+    KernelDownloadFailed,
 
     // E2xxx 进程
     LaunchFailed,
@@ -42,6 +43,7 @@ impl FaultCode {
             Self::KernelProbeFailed => "E1003",
             Self::KernelChecksumMismatch => "E1004",
             Self::KernelUnsupported => "E1005",
+            Self::KernelDownloadFailed => "E1006",
             Self::LaunchFailed => "E2001",
             Self::PortConflict => "E2002",
             Self::CrashLoop => "E2003",
@@ -63,6 +65,7 @@ impl FaultCode {
             Self::KernelProbeFailed => "无法识别该内核版本的支持能力",
             Self::KernelChecksumMismatch => "内核校验失败，已阻止启动",
             Self::KernelUnsupported => "该内核版本不受支持",
+            Self::KernelDownloadFailed => "内核下载失败",
             Self::LaunchFailed => "进程启动失败",
             Self::PortConflict => "端口已被占用",
             Self::CrashLoop => "连续崩溃，已停止自动重启",
@@ -84,6 +87,7 @@ impl FaultCode {
             Self::KernelProbeFailed => "手动执行 `core --help` 确认二进制完整",
             Self::KernelChecksumMismatch => "删除该内核目录后重新导入",
             Self::KernelUnsupported => "升级 BinTier 或改用 2.6.4",
+            Self::KernelDownloadFailed => "检查网络（或系统代理）后重试；也可手动导入",
             Self::LaunchFailed => "查看实例日志末尾 20 行",
             Self::PortConflict => "在实例设置里更换监听端口",
             Self::CrashLoop => "查看日志定位崩溃原因后手动重启",

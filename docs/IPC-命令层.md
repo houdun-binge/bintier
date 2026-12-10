@@ -9,7 +9,7 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
                                                     错误统一为 IpcError{code,message,hint,detail}
 ```
 
-- 名字表：`bin_ipc::COMMANDS`（25 条）
+- 名字表：`bin_ipc::COMMANDS`（27 条）
 - JSON 路由：`bin_ipc::dispatch(backend, name, args)`
 - Tauri 薄壳：`crates/bintier-desktop/src/commands.rs`（1–3 行/条，只做类型映射）
 - CLI 入口：`bintier-cli ipc call <name> '<json>'`（走 `dispatch`，与前端同一条路径）
@@ -48,6 +48,8 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
 | `probe_kernel` | `version` | `string[]`（能力位） | `E1003` `E1005` |
 | `import_kernel` | `input: {version, corePath, cliPath}` | `KernelView` | `E1002` |
 | `verify_kernel` | `version` | `VerifyView` | `E1001` |
+| `list_remote_kernels` | — | `RemoteKernelView[]` | `E1006` |
+| `download_kernel` | `input: {version}` | `KernelView` | `E1001` `E1006` |
 | `instance_metrics` | `instanceId` | `MetricsView` | — |
 | `instance_topology` | `instanceId` | `TopologyView` | `B1002` `E4001` |
 | `instance_node` | `instanceId` | `NodeView` | `B1002` `E4001` |

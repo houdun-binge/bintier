@@ -508,6 +508,24 @@ export interface ImportKernelInput {
   cliPath: string;
 }
 
+/** 远端可下载内核（GitHub Releases 目录）。 */
+export interface RemoteKernelView {
+  version: string;
+  channel: string;
+  tag: string;
+  published_at: string;
+  asset_name: string;
+  asset_size: number;
+  download_url: string;
+  html_url: string;
+  installed: boolean;
+}
+
+/** `download_kernel` 入参。 */
+export interface DownloadKernelInput {
+  version: string;
+}
+
 export interface VerifyView {
   version: string;
   ok: boolean;

@@ -1,12 +1,14 @@
 //! 内核版本目录：版本语义、manifest、能力探测、校验与导入。
 
 pub mod capability;
+pub mod download;
 pub mod error;
 pub mod manifest;
 pub mod store;
 pub mod version;
 
 pub use capability::Capabilities;
+pub use download::{download_and_install, fetch_catalog, parse_catalog, RemoteKernel};
 pub use error::{KernelError, Result};
 pub use manifest::{
     current_arch, current_os, dir_name_for, FileDigests, KernelManifest, Origin, MANIFEST_FILE,

@@ -36,6 +36,9 @@ pub enum KernelError {
     #[error("kernel binary not found in {0}")]
     BinaryMissing(String),
 
+    #[error("kernel download failed at {stage}: {reason}")]
+    Download { stage: &'static str, reason: String },
+
     #[error(transparent)]
     Config(#[from] ConfigError),
 }

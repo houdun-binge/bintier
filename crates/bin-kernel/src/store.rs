@@ -213,6 +213,20 @@ impl KernelStore {
         self.import_inner(version, Origin::Bundled, KernelChannel::Stable, core_src, cli_src)
     }
 
+    /// 导入在线下载的内核。`origin` 标为 `downloaded`，按 release 的 channel 处理。
+    ///
+    /// 与本地导入同一套拷贝/校验逻辑；来源标签决定 UI 上的「来源」列与限制项
+    /// （下载件同样不带 `local-import`，但仍无上游校验和）。
+    pub fn import_downloaded(
+        &self,
+        version: &KernelVersion,
+        channel: KernelChannel,
+        core_src: &Path,
+        cli_src: &Path,
+    ) -> Result<KernelInstall> {
+        self.import_inner(version, Origin::Downloaded, channel, core_src, cli_src)
+    }
+
     fn import_inner(
         &self,
         version: &KernelVersion,
@@ -560,6 +574,33 @@ mod tests {
         );
         assert!(install.manifest.limits.iter().any(|l| l == "no-checksum-vs-upstream"));
         assert_eq!(install.manifest.source.as_deref(), Some(&*format!("bundled:{}", core.display())));
+        assert!(s.verify(&v).unwrap().is_ok());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn import_downloaded_tags_origin_and_channel() {
+        let (s, root) = temp_store();
+        let src_dir = root.join("src5");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        let core = src_dir.join(if cfg!(windows) { "core.exe" } else { "core" });
+        let cli = src_dir.join(if cfg!(windows) { "cli.exe" } else { "cli" });
+        std::fs::write(&core, b"core-binary").unwrap();
+        std::fs::write(&cli, b"cli-binary").unwrap();
+
+        let v = KernelVersion::parse("2.7.1").unwrap();
+        let install = s
+            .import_downloaded(&v, KernelChannel::Prerelease, &core, &cli)
+            .unwrap();
+
+        assert_eq!(install.manifest.origin, Origin::Downloaded);
+        assert!(!install.manifest.is_stable(), "prerelease channel must not be stable");
+        assert!(
+            !install.manifest.limits.iter().any(|l| l == "local-import"),
+            "downloaded kernel must not carry local-import limit"
+        );
+        assert!(install.manifest.limits.iter().any(|l| l == "no-checksum-vs-upstream"));
         assert!(s.verify(&v).unwrap().is_ok());
 
         let _ = std::fs::remove_dir_all(root);

@@ -6,6 +6,7 @@ import type {
   CreateInstanceInput,
   InstanceKind,
   InstanceView,
+  KernelView,
   UpdateInstanceInput,
 } from '../types';
 import { defaultAdvanced } from '../types';
@@ -26,6 +27,8 @@ interface FormState {
   secret: string;
   ipv4: string;
   dhcp: boolean;
+  /** 留空 = 承全局默认；否则必须是已安装内核版本。 */
+  kernelVersion: string;
   tcp: string;
   udp: string;
   wg: string;
@@ -43,6 +46,7 @@ function emptyForm(): FormState {
     ipv4: '',
     // 默认 DHCP 自动分配：用户只填名字和服务器就能组网
     dhcp: true,
+    kernelVersion: '',
     tcp: '11010',
     udp: '11010',
     wg: '0',
@@ -65,6 +69,7 @@ function formFromInstance(v: InstanceView): FormState {
     secret: '', // 编辑时不回显密钥；留空 = 不轮换
     ipv4: v.ipv4 ?? '',
     dhcp: v.dhcp,
+    kernelVersion: v.kernel_version ?? '',
     tcp: String(v.listeners.tcp),
     udp: String(v.listeners.udp),
     wg: String(v.listeners.wg),
@@ -158,8 +163,25 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
   const [advOpen, setAdvOpen] = useState(false);
   const [step, setStep] = useState(0);
   const [startAfter, setStartAfter] = useState(true);
+  const [installedKernels, setInstalledKernels] = useState<KernelView[]>([]);
 
-  // 新建时 networkName 默认跟随 name；用户自己改过 networkName 就脱钩。
+  // 核列表：编辑/新建都要选版本，静默失败即可（下拉退化成「默认」）。
+  useEffect(() => {
+    let alive = true;
+    void api
+      .kernels()
+      .then((list) => {
+        if (alive) setInstalledKernels(list);
+      })
+      .catch(() => {
+        if (alive) setInstalledKernels([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // 新建时 networkName 默认跟随 name；用户自己改过 networkName 脱钩。
   useEffect(() => {
     if (editing || touchedNet) return;
     setForm((f) => (f.networkName === f.name ? f : { ...f, networkName: f.name }));
@@ -199,6 +221,7 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
           // relay 必须清空 ipv4；tun + DHCP 也不写死地址
           ipv4: kind === 'tun' && !form.dhcp ? form.ipv4.trim() : '',
           dhcp: kind === 'tun' && form.dhcp,
+          kernelVersion: form.kernelVersion.trim() || undefined,
           listeners,
           peers,
           proxyNetworks,
@@ -215,6 +238,7 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
           kind,
           ipv4: kind === 'tun' && !form.dhcp ? form.ipv4.trim() || undefined : undefined,
           dhcp: kind === 'tun' && form.dhcp,
+          kernelVersion: form.kernelVersion.trim() || undefined,
           listeners,
           peers,
           proxyNetworks,
@@ -274,6 +298,39 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
       />
       <span className="dim small">
         {editing ? '留空表示保持原密钥不变' : '与其它节点约定同一个字符串，长度不限'}
+      </span>
+    </label>
+  );
+
+  const fieldKernel = (
+    <label className="field" key="kernelVersion">
+      <span>内核版本</span>
+      <select
+        value={form.kernelVersion}
+        onChange={(e) => set('kernelVersion', e.target.value)}
+      >
+        {editing ? (
+          // 编辑态：只列已装内核，当前值必在其中；不给「空」——那会变成「不改」。
+          installedKernels.map((k) => (
+            <option key={k.version} value={k.version}>
+              {k.version}
+              {k.is_stable ? '（stable）' : `（${k.channel}）`}
+            </option>
+          ))
+        ) : (
+          <>
+            <option value="">默认（随全局）</option>
+            {installedKernels.map((k) => (
+              <option key={k.version} value={k.version}>
+                {k.version}
+                {k.is_stable ? '（stable）' : `（${k.channel}）`}
+              </option>
+            ))}
+          </>
+        )}
+      </select>
+      <span className="dim small">
+        切换后下次启动生效；只列本机已安装的内核
       </span>
     </label>
   );
@@ -441,6 +498,7 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
             {fieldName}
             {fieldNetName}
             {fieldSecret}
+            {fieldKernel}
           </div>
         </>
       );
@@ -479,6 +537,8 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
           <dd className="mono">{form.networkName.trim() || form.name.trim() || '—'}</dd>
           <dt>密钥</dt>
           <dd>{form.secret.trim() ? '已设置（不回显）' : '未设置'}</dd>
+          <dt>内核</dt>
+          <dd className="mono">{form.kernelVersion.trim() || '默认（随全局）'}</dd>
           <dt>组网</dt>
           <dd>
             {kind === 'tun' ? 'TUN 组网' : '仅中转'}
@@ -590,6 +650,7 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
                 {fieldName}
                 {fieldNetName}
                 {fieldSecret}
+                {fieldKernel}
                 {fieldAddr}
                 {fieldStaticIp}
                 {fieldKind}

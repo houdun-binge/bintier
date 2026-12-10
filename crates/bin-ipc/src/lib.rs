@@ -22,9 +22,10 @@ pub use collector::{
 pub use dispatch::{dispatch, dispatch_str, COMMANDS};
 pub use dto::{
     CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals, DashboardView,
-    ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NetworkView,
-    NodeView, PreflightIssue, PreflightReport, PurgeEventsView, RoutesView, RunningView, SystemView,
-    TimelineEntry, TopologyView, UpdateInstanceInput, UpsertNetworkInput, VerifyView,
+    DownloadKernelInput, ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample,
+    MetricsView, NetworkView, NodeView, PreflightIssue, PreflightReport, PurgeEventsView,
+    RemoteKernelView, RoutesView, RunningView, SystemView, TimelineEntry, TopologyView,
+    UpdateInstanceInput, UpsertNetworkInput, VerifyView,
 };
 pub use error::{code, IpcError};
 pub use events::{AppEvent, EVENT_CHANNEL};

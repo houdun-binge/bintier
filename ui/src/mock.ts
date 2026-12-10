@@ -566,6 +566,53 @@ export function createMockBridge() {
         return { ...foundK } as unknown as T;
       }
 
+      case 'list_remote_kernels': {
+        // 浏览器 DEMO：固定两条，installed 按本地列表实时算。
+        const mk = (version: string, channel: string, size: number, days: number) => ({
+          version,
+          channel,
+          tag: `v${version}`,
+          published_at: isoAgo(1000 * 60 * 60 * 24 * days),
+          asset_name: `easytier-windows-x86_64-v${version}.zip`,
+          asset_size: size,
+          download_url: `https://github.com/EasyTier/EasyTier/releases/download/v${version}/easytier-windows-x86_64-v${version}.zip`,
+          html_url: `https://github.com/EasyTier/EasyTier/releases/tag/v${version}`,
+          installed: kernels.some((k) => k.version === version),
+        });
+        return [
+          mk('2.7.1', 'prerelease', 33_128_448, 24),
+          mk('2.6.4', 'stable', 32_657_720, 212),
+        ] as unknown as T;
+      }
+
+      case 'download_kernel': {
+        const input = (args?.input ?? {}) as Record<string, unknown>;
+        const version = String(input.version ?? '');
+        const known = ['2.7.1', '2.6.4'];
+        if (!known.includes(version)) {
+          throw { code: 'E1001', message: `版本 ${version} 不在远端目录里` };
+        }
+        const k = {
+          version,
+          channel: version === '2.7.1' ? 'prerelease' : 'stable',
+          origin: 'downloaded',
+          os: 'windows',
+          arch: 'x86_64',
+          installed_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+          is_stable: version !== '2.7.1',
+          modified: false,
+          capability_count: 80,
+          capabilities: ['rpc-portal-whitelist', 'disable-env-parsing'],
+          limits: ['no-checksum-vs-upstream'],
+          core_path: `~/.bintier/kernels/easytier-${version}/core.exe`,
+          cli_path: `~/.bintier/kernels/easytier-${version}/cli.exe`,
+        } as KernelView;
+        const i = kernels.findIndex((x) => x.version === version);
+        if (i >= 0) kernels[i] = k;
+        else kernels.push(k);
+        return { ...k } as unknown as T;
+      }
+
       case 'restart_elevated':
         // 浏览器 DEMO 无 UAC：假装成功并标记已提权。
         return null as unknown as T;
