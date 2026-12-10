@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorCode, errorText, getBridge } from './api';
 import { InstanceList } from './components/InstanceList';
 import { InstanceDialog } from './components/InstanceDialog';
-import { KernelDialog } from './components/KernelDialog';
+import { KernelCenterView } from './views/KernelCenterView';
 import { ServerDialog } from './components/ServerDialog';
 import { DetailPanel } from './components/DetailPanel';
 import { Topology } from './components/Topology';
@@ -39,7 +39,7 @@ export default function App() {
   const [instances, setInstances] = useState<InstanceView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** 两级视图：总览（默认）↔ 详情（三栏，沿用原布局）。 */
-  const [view, setView] = useState<'dashboard' | 'detail'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'detail' | 'kernels'>('dashboard');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
 
@@ -59,7 +59,6 @@ export default function App() {
 
   // 对话框：`null` = 关闭；`'new'` = 新建；实例对象 = 编辑。
   const [editTarget, setEditTarget] = useState<InstanceView | 'new' | null>(null);
-  const [kernelOpen, setKernelOpen] = useState(false);
   /** 服务器节点管理（对端地址簿）。 */
   const [serverOpen, setServerOpen] = useState(false);
   /** 点 X 后的关窗询问框：最小化到托盘 or 退出并关闭所有实例。 */
@@ -474,6 +473,18 @@ export default function App() {
   );
 
   const runningCount = instances.filter((i) => i.status.state === 'running').length;
+  // 全局异常感知：详情页里看不到总览的告警条，顶栏必须自己会亮。
+  // 口径与总览 buildAlerts 对齐：健康非正常 + 网段冲突；down 比 degraded 严重。
+  const alertCount = instances.filter(
+    (i) => i.health !== 'healthy' || (i.subnet_conflicts_with?.length ?? 0) > 0,
+  ).length;
+  const hasSevere = instances.some((i) => i.health === 'down');
+  /** 总览的筛选受控于顶栏：健康灯点一下 → 切到总览并直接亮出「需处理」。 */
+  const [dashFilter, setDashFilter] = useState<'all' | 'running' | 'alert'>('all');
+  const jumpToAlerts = useCallback(() => {
+    setView('dashboard');
+    setDashFilter('alert');
+  }, []);
 
   // 总览数据挂在 App 上：切到详情页时停止轮询（`enabled=false`），
   // 但 2 分钟窗口与各实例迷你曲线不会因为来回切而清空。
@@ -497,9 +508,20 @@ export default function App() {
 
         <div className="topbar-right">
           {demo && <span className="badge badge-demo">DEMO 数据</span>}
-          <span className="badge badge-muted">
+          <button
+            type="button"
+            className={`health-lamp${hasSevere ? ' is-severe' : alertCount > 0 ? ' is-warn' : ''}`}
+            onClick={jumpToAlerts}
+            title={
+              alertCount > 0
+                ? `${alertCount} 个实例异常，点击查看需处理列表`
+                : '全部正常 · 点击打开总览'
+            }
+          >
+            <span className="lamp-dot" />
             {runningCount}/{instances.length} 运行
-          </span>
+            {alertCount > 0 && <em className="lamp-alert">· {alertCount} 异常</em>}
+          </button>
           <div className="seg seg-view">
             <button
               className={view === 'dashboard' ? 'is-on' : ''}
@@ -516,22 +538,30 @@ export default function App() {
             >
               详情
             </button>
+            <button
+              className={view === 'kernels' ? 'is-on' : ''}
+              onClick={() => setView('kernels')}
+              title="内核中心：多版本安装、默认内核与卸载"
+            >
+              内核
+            </button>
           </div>
-          <button className="ghost" onClick={() => setKernelOpen(true)}>
-            内核
-          </button>
           <button className="ghost" onClick={() => setServerOpen(true)} title="维护常用的对端地址，实例创建/编辑时直接选用">
             服务器
           </button>
           {/* 退出兜底：托盘菜单在 Windows 折叠区里可能弹不出来，不能把退出只挂在托盘上 */}
           <button
             className="ghost power"
-            title="退出 BinTier（正在运行的实例会保持当前状态，内核进程继续在后台）"
-            onClick={() => {
-              if (window.confirm('退出 BinTier？\n\n正在运行的实例不会被停止，内核进程会继续在后台跑。')) {
-                void api.quitApp();
-              }
-            }}
+              title="退出 BinTier（正在运行的实例会被逐一优雅停止，然后退出程序）"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    '退出 BinTier？\n\n正在运行的实例会被逐一停止（内核正常收尾），然后退出程序。\n也可选择只最小化到托盘：点窗口右上角 X 即可。',
+                  )
+                ) {
+                  void api.quitApp();
+                }
+              }}
           >
             <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
               <path d="M8 1.8v6.4" />
@@ -562,18 +592,22 @@ export default function App() {
         </div>
       )}
 
-      {view === 'dashboard' ? (
+      {view === 'kernels' ? (
+        <KernelCenterView />
+      ) : view === 'dashboard' ? (
         <DashboardView
           data={dashboard}
           system={system}
           busyId={busyId}
+          filter={dashFilter}
+          onFilterChange={setDashFilter}
           onOpen={openDetail}
           onStart={onStart}
           onStop={onStop}
           onRestart={onRestart}
           onShare={onShare}
           onCreate={() => setEditTarget('new')}
-          onOpenKernel={() => setKernelOpen(true)}
+          onOpenKernel={() => setView('kernels')}
           onRestartElevated={() => void restartElevated()}
         />
       ) : (
@@ -670,14 +704,6 @@ export default function App() {
           instance={editTarget === 'new' ? null : editTarget}
           onClose={() => setEditTarget(null)}
           onSaved={onSaved}
-        />
-      )}
-      {kernelOpen && (
-        <KernelDialog
-          onClose={() => setKernelOpen(false)}
-          onImported={() => {
-            setBanner({ kind: 'info', text: '内核已导入' });
-          }}
         />
       )}
       {serverOpen && <ServerDialog onClose={() => setServerOpen(false)} />}

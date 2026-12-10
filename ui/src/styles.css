@@ -2446,3 +2446,201 @@ button.primary {
 button.primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 28%, transparent);
 }
+
+/* ---------------------------------------------------------------------------
+ * P1：全局健康灯 + 异常强化
+ * -------------------------------------------------------------------------- */
+
+/* 顶栏健康灯：常驻运行数。异常时变色 + 呼吸，点一下直达总览的「需处理」。 */
+.health-lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.health-lamp:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+
+.lamp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--p2p);
+  flex: none;
+}
+
+.lamp-alert {
+  font-style: normal;
+  color: var(--relay);
+}
+
+.health-lamp.is-warn .lamp-dot {
+  background: var(--relay);
+  animation: lamp-breathe 2.2s ease-in-out infinite;
+}
+
+.health-lamp.is-warn {
+  border-color: color-mix(in srgb, var(--relay) 45%, var(--line));
+}
+
+.health-lamp.is-severe .lamp-dot {
+  background: var(--danger);
+  animation: lamp-breathe 1.2s ease-in-out infinite;
+}
+
+.health-lamp.is-severe {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--line));
+}
+
+.health-lamp.is-severe .lamp-alert {
+  color: var(--danger);
+}
+
+@keyframes lamp-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    opacity: 1;
+  }
+  50% {
+    box-shadow: 0 0 6px 1px currentColor;
+    opacity: 0.65;
+  }
+}
+
+/* 异常实例卡片：左侧红/黄描边替代整圈包边——够醒目，但不和悬停高亮打架。 */
+.icard.is-alert {
+  border-left: 3px solid var(--danger);
+}
+
+.icard.is-alert[data-health='degraded'] {
+  border-left-color: var(--relay);
+}
+
+/* 事件 ticker 收起态的故障计数：不抢「最新一条」的位置，只在自己的角落亮。 */
+.ticker-fault {
+  color: var(--danger);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+ * P2：内核中心视图
+ * -------------------------------------------------------------------------- */
+
+.kcard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 12px;
+}
+
+.kcard {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kcard.is-default {
+  border-color: color-mix(in srgb, var(--p2p) 45%, var(--line));
+}
+
+.kcard-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kcard-ver {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tag.tag-ok {
+  border-color: color-mix(in srgb, var(--p2p) 50%, transparent);
+  background: color-mix(in srgb, var(--p2p) 14%, transparent);
+  color: var(--p2p);
+}
+
+.kcard-meta,
+.kcard-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kcard-usage {
+  min-height: 16px;
+}
+
+.kcard-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.kcard-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  font-size: 12px;
+}
+
+.kernel-sec {
+  margin-top: 12px;
+}
+
+/* ---------------------------------------------------------------------------
+ * 内核下载进度条：字节数已知走确定宽度，未知走滑块动画。
+ * -------------------------------------------------------------------------- */
+.dl-progress {
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--p2p) 40%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--p2p) 6%, transparent);
+}
+
+.dl-progress-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.dl-progress-pct {
+  margin-top: 6px;
+  text-align: right;
+}
+
+.dl-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.dl-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--p2p);
+  transition: width 0.4s ease;
+}
+

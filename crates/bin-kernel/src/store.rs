@@ -286,6 +286,27 @@ impl KernelStore {
 
         Ok(KernelInstall { manifest, dir })
     }
+
+    /// 卸载内核：删除整个版本目录（二进制 + 伴生库 + 清单）。
+    ///
+    /// bundled 内核拒绝卸载——它是发版产物的一部分，删了等于自残，
+    /// 想换就重装便携包。实例占用与默认内核的守卫在 `bin-ipc` 层：
+    /// 那里有实例清单和全局配置的上下文，这里只管「这个目录能不能删」。
+    pub fn uninstall(&self, version: &KernelVersion) -> Result<()> {
+        let dir = self.dir_for(version);
+        if !dir.exists() {
+            return Err(KernelError::NotFound(version.as_str().to_string()));
+        }
+        let manifest = KernelManifest::load(&dir)?;
+        if manifest.origin == Origin::Bundled {
+            return Err(KernelError::Manifest {
+                path: dir,
+                reason: "bundled kernel cannot be uninstalled; it ships with the app".into(),
+            });
+        }
+        std::fs::remove_dir_all(&dir).map_err(|e| KernelError::io(&dir, e))?;
+        Ok(())
+    }
 }
 
 /// 拷贝内核二进制同目录下的伴生动态库。
@@ -602,6 +623,35 @@ mod tests {
         );
         assert!(install.manifest.limits.iter().any(|l| l == "no-checksum-vs-upstream"));
         assert!(s.verify(&v).unwrap().is_ok());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// 卸载的主路径：downloaded/local 内核删目录，bundled 拒绝，未装的报 NotFound。
+    #[test]
+    fn uninstall_removes_dir_and_refuses_bundled() {
+        let (s, root) = temp_store();
+        let src_dir = root.join("src6");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        let core = src_dir.join(if cfg!(windows) { "core.exe" } else { "core" });
+        let cli = src_dir.join(if cfg!(windows) { "cli.exe" } else { "cli" });
+        std::fs::write(&core, b"core-binary").unwrap();
+        std::fs::write(&cli, b"cli-binary").unwrap();
+
+        let v = KernelVersion::parse("2.7.1").unwrap();
+        s.import_downloaded(&v, KernelChannel::Prerelease, &core, &cli).unwrap();
+        assert!(s.is_installed(&v));
+        let dir = s.dir_for(&v);
+        s.uninstall(&v).unwrap();
+        assert!(!dir.exists(), "卸载必须删掉整个版本目录");
+        assert!(!s.is_installed(&v));
+        assert!(matches!(s.uninstall(&v), Err(KernelError::NotFound(_))));
+
+        // bundled 是发版产物：删了等于自残，必须拒绝。
+        let vb = KernelVersion::parse("9.9.9").unwrap();
+        s.import_bundled(&vb, &core, &cli).unwrap();
+        assert!(s.uninstall(&vb).is_err(), "bundled 内核不可卸载");
+        assert!(s.is_installed(&vb));
 
         let _ = std::fs::remove_dir_all(root);
     }

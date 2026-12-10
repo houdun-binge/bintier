@@ -51,6 +51,8 @@ pub const COMMANDS: &[&str] = &[
     "probe_kernel",
     "import_kernel",
     "verify_kernel",
+    "set_default_kernel",
+    "uninstall_kernel",
     "list_remote_kernels",
     "download_kernel",
     "instance_metrics",
@@ -108,10 +110,12 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
             out(backend.import_kernel(input)?)
         }
         "verify_kernel" => out(backend.verify_kernel(&req_str(&args, "version")?)?),
+        "set_default_kernel" => out(backend.set_default_kernel(&req_str(&args, "version")?)?),
+        "uninstall_kernel" => out(backend.uninstall_kernel(&req_str(&args, "version")?)?),
         "list_remote_kernels" => out(backend.list_remote_kernels()?),
         "download_kernel" => {
             let input: DownloadKernelInput = req(&args, "input")?;
-            out(backend.download_kernel(input)?)
+            out(backend.download_kernel(input, None)?)
         }
 
         // -- 观测 ---------------------------------------------------------

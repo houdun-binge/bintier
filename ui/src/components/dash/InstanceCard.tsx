@@ -26,6 +26,15 @@ export function InstanceCard({ row, points, busy, onOpen, onStart, onStop, onRes
   const conflict = row.conflict_count > 0;
   const estimated = row.has_data && row.traffic_source !== 'stats';
 
+  // 警示 tag 可能同时来三个（故障 + 失联 + 冲突），全铺开卡片头部就炸了。
+  // 只亮最严重的一条，其余收进 +N 的悬停提示。
+  const warnTags = [
+    row.fault ? FAULT_LABELS[row.fault] : null,
+    degraded ? '控制面失联' : null,
+    conflict ? 'IP 冲突' : null,
+  ].filter((s): s is string => s !== null);
+  const alerting = warnTags.length > 0;
+
   const stateTag = stale ? (
     <span className="tag tag-warn">数据滞后 {Math.round(row.stale_ms / 1000)}s</span>
   ) : (
@@ -34,7 +43,7 @@ export function InstanceCard({ row, points, busy, onOpen, onStart, onStop, onRes
 
   return (
     <article
-      className={`icard ${running ? '' : 'is-idle'} ${stale ? 'is-stale' : ''}`}
+      className={`icard ${running ? '' : 'is-idle'} ${stale ? 'is-stale' : ''} ${alerting ? 'is-alert' : ''}`}
       data-state={row.state}
       data-health={row.health}
       onClick={onOpen}
@@ -53,9 +62,12 @@ export function InstanceCard({ row, points, busy, onOpen, onStart, onStop, onRes
           {row.name}
         </span>
         {row.kind === 'relay' && <span className="tag">中转</span>}
-        {degraded && <span className="tag tag-warn">控制面失联</span>}
-        {conflict && <span className="tag tag-warn">IP 冲突</span>}
-        {row.fault && <span className="tag tag-warn">{FAULT_LABELS[row.fault]}</span>}
+        {warnTags[0] && <span className="tag tag-warn">{warnTags[0]}</span>}
+        {warnTags.length > 1 && (
+          <span className="tag tag-warn" title={warnTags.slice(1).join('、')}>
+            +{warnTags.length - 1}
+          </span>
+        )}
         <div className="flex-1" />
         {stateTag}
       </header>

@@ -14,6 +14,7 @@ import type {
   DownloadKernelInput,
   ImportKernelInput,
   InstanceView,
+  KernelProgress,
   KernelView,
   ListenersSection,
   LogTail,
@@ -37,12 +38,16 @@ import { createMockBridge } from './mock';
 export const EVENT_CHANNEL = 'bintier://event';
 /** 点 X 后桌面壳发来的询问事件：前端据此弹「最小化 / 退出」对话框。 */
 export const CLOSE_ASK_EVENT = 'bintier://close-ask';
+/** 内核下载进度事件：阶段 + 字节数，内核中心画进度条。 */
+export const KERNEL_PROGRESS_EVENT = 'bintier://kernel-progress';
 
 export interface Bridge {
   call<T>(name: string, args?: Record<string, unknown>): Promise<T>;
   listen(handler: (event: AppEvent) => void): Promise<() => void>;
   /** 订阅关窗询问事件。浏览器 mock 永远不会触发，返回空退订。 */
   onCloseAsk(handler: () => void): Promise<() => void>;
+  /** 订阅内核下载进度。mock 模式模拟推进，见 `mock.ts`。 */
+  onKernelProgress(handler: (progress: KernelProgress) => void): Promise<() => void>;
   /** `true` 表示正在跑 mock（界面右上角会显示 DEMO 角标）。 */
   readonly demo: boolean;
 }
@@ -67,6 +72,10 @@ async function makeTauriBridge(): Promise<Bridge> {
     },
     onCloseAsk: async (handler) => {
       const un = await listen<null>(CLOSE_ASK_EVENT, () => handler());
+      return un;
+    },
+    onKernelProgress: async (handler) => {
+      const un = await listen<KernelProgress>(KERNEL_PROGRESS_EVENT, (e) => handler(e.payload));
       return un;
     },
   };
@@ -130,6 +139,10 @@ export const api = {
   remoteKernels: () => call<RemoteKernelView[]>('list_remote_kernels'),
   /** 下载并安装指定版本（已装则覆盖重装）。 */
   downloadKernel: (input: DownloadKernelInput) => call<KernelView>('download_kernel', { input }),
+  /** 设为全局默认内核（新建实例继承），返回刷新后的系统视图。 */
+  setDefaultKernel: (version: string) => call<SystemView>('set_default_kernel', { version }),
+  /** 卸载内核（bundled / 默认 / 被占用时拒绝），返回刷新后的内核列表。 */
+  uninstallKernel: (version: string) => call<KernelView[]>('uninstall_kernel', { version }),
   /** 以管理员重启（UAC）。成功后当前进程会自行退出。 */
   restartElevated: () => call<null>('restart_elevated'),
   /** 退出程序（与托盘菜单「退出」同一条路径：先停实例再退）。 */

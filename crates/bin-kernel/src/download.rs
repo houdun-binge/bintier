@@ -14,8 +14,9 @@
 //! 2. Atom feed（`releases.atom`，不限流）——只有 tag，资产名按官方命名规则构造。
 //! 再加 10 分钟磁盘缓存，普通用户一个会话里碰不到限流。
 
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
 use bin_config::KernelChannel;
@@ -335,22 +336,58 @@ struct CachedKernel {
     html_url: String,
 }
 
+/// 下载进度回调负载。逐次回调（curl 每秒刷新数次），UI 节流自便。
+#[derive(Debug, Clone, Serialize)]
+pub struct KernelProgress {
+    /// 阶段文案（「下载中…」/「解压中…」/「导入中…」）。
+    pub stage: String,
+    /// 已下载字节数（由百分比 × 总体积推得；总体积未知时为 0）。
+    pub downloaded: u64,
+    /// 总字节数（来自 releases 目录的 asset_size）；未知为 0。
+    pub total: u64,
+    /// 百分比 0.0–100.0（curl 自己算的，目录体积未知时 UI 靠它画条）。
+    /// 速度 UI 自己用相邻回调差值算——`-#` 进度条不输出速度。
+    pub percent: f64,
+}
+
+/// GUI 进程（`windows_subsystem = "windows"`）拉起控制台程序会弹黑窗——
+/// curl / tar / reg 全是控制台子系统。一律压掉：不弹窗、不打扰前台。
+#[cfg(windows)]
+fn hide_window(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(CREATE_NO_WINDOW);
+}
+
+#[cfg(not(windows))]
+fn hide_window(_cmd: &mut Command) {}
+
 /// 下载并安装指定远端内核。
 ///
 /// 已装同版本时**覆盖重装**（用户点了「下载」就是明确意图，顺带当修复用）。
-/// `progress` 报阶段描述（"下载中…" / "解压中…" / "导入中…"），用于 UI 提示。
+/// `progress` 报阶段与字节进度（见 [`KernelProgress`]），UI 显示进度条用。
 pub fn download_and_install(
     store: &KernelStore,
     remote: &RemoteKernel,
-    progress: &mut dyn FnMut(&str),
+    progress: &mut dyn FnMut(KernelProgress),
 ) -> Result<KernelInstall> {
     let work = work_dir(&remote.version)?;
 
-    progress("下载中…");
+    progress(KernelProgress {
+        stage: "下载中…".into(),
+        downloaded: 0,
+        total: remote.asset_size,
+        percent: 0.0,
+    });
     let zip_path = work.join(&remote.asset_name);
-    http_download(&remote.download_url, &zip_path)?;
+    http_download(&remote.download_url, &zip_path, remote.asset_size, progress)?;
 
-    progress("解压中…");
+    progress(KernelProgress {
+        stage: "解压中…".into(),
+        downloaded: 0,
+        total: 0,
+        percent: 0.0,
+    });
     let extract_dir = work.join("extract");
     std::fs::create_dir_all(&extract_dir).map_err(|e| KernelError::io(&extract_dir, e))?;
     unzip(&zip_path, &extract_dir)?;
@@ -375,7 +412,12 @@ pub fn download_and_install(
         std::fs::remove_dir_all(&dest).map_err(|e| KernelError::io(&dest, e))?;
     }
 
-    progress("导入中…");
+    progress(KernelProgress {
+        stage: "导入中…".into(),
+        downloaded: 0,
+        total: 0,
+        percent: 0.0,
+    });
     let install = store.import_downloaded(&remote.version, remote.channel, &core_src, &cli_src)?;
 
     // 清理临时目录。失败不影响结果——垃圾留在 %TEMP% 手动清。
@@ -390,8 +432,10 @@ pub fn download_and_install(
 
 fn curl_base() -> Command {
     let mut cmd = Command::new("curl.exe");
+    // 注意：这里**不**带 `-s`——`-s` 会连进度模板一起关掉。静默需求（catalog
+    // 抓取）在 http_get 里单独加。`-S` 保证出错信息照常输出。
     // GitHub API 没有 User-Agent 会 403。
-    cmd.args(["-sS", "-L", "--fail", "--retry", "2", "--retry-delay", "1"]);
+    cmd.args(["-S", "-L", "--fail", "--retry", "2", "--retry-delay", "1"]);
     cmd.args(["-H", "User-Agent: BinTier/1.0"]);
     cmd.args(["-H", "Accept: application/vnd.github+json"]);
     // 可选 token：设置 GITHUB_TOKEN 后限流从 60/时 提到 5000/时。
@@ -411,10 +455,10 @@ fn curl_base() -> Command {
 
 /// GET 到内存（catalog 用）。响应体是 JSON/XML，几十 KB。
 fn http_get(url: &str) -> Result<String> {
-    let out = curl_base()
-        .arg(url)
-        .output()
-        .map_err(|e| KernelError::Download {
+    let mut cmd = curl_base();
+    cmd.arg("-sS").arg(url);
+    hide_window(&mut cmd);
+    let out = cmd.output().map_err(|e| KernelError::Download {
             stage: "fetch-catalog",
             reason: format!("curl.exe 启动失败: {e}"),
         })?;
@@ -434,27 +478,38 @@ fn http_get(url: &str) -> Result<String> {
     })
 }
 
-/// GET 到文件（资产下载用）。32MB 量级，直接落盘。
-fn http_download(url: &str, dest: &Path) -> Result<()> {
+/// GET 到文件（资产下载用）。32MB 量级，直接落盘，边下边报进度。
+///
+/// 进度原理：curl `-#` 进度条把 `xx.x%` 写到 stderr（实测 Windows 自带的
+/// curl 8.x **裁剪掉了** `--progress-template`，`-#` 是唯一可靠的流式进度）。
+/// 这里逐行读 stderr 解析百分比，换算成字节数回调。
+/// 目录体积未知（Atom 兜底）时 `total` 为 0，UI 靠回调里的 percent 画条。
+fn http_download(
+    url: &str,
+    dest: &Path,
+    total: u64,
+    progress: &mut dyn FnMut(KernelProgress),
+) -> Result<()> {
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).map_err(|e| KernelError::io(parent, e))?;
     }
-    let out = curl_base()
-        .arg("-o")
-        .arg(dest)
-        .arg(url)
-        .output()
-        .map_err(|e| KernelError::Download {
+
+    let mut cmd = curl_base();
+    cmd.arg("-#").arg("-o").arg(dest).arg(url);
+    hide_window(&mut cmd);
+
+    let (status, stderr_text) =
+        run_curl_with_progress(&mut cmd, total, progress).map_err(|e| KernelError::Download {
             stage: "download",
             reason: format!("curl.exe 启动失败: {e}"),
         })?;
-    if !out.status.success() {
+    if !status.success() {
         return Err(KernelError::Download {
             stage: "download",
             reason: format!(
                 "curl 退出码 {}：{}",
-                out.status.code().unwrap_or(-1),
-                String::from_utf8_lossy(&out.stderr).trim()
+                status.code().unwrap_or(-1),
+                stderr_text.trim()
             ),
         });
     }
@@ -467,18 +522,78 @@ fn http_download(url: &str, dest: &Path) -> Result<()> {
     Ok(())
 }
 
+/// 跑 curl，边读 stderr 边解析 `-#` 进度条的百分比。返回退出码和错误信息。
+///
+/// 进度条刷新用 `\r` 不换行，收尾才有 `\n`——所以按块读字节、按 `\r`/`\n`
+/// 双分隔符切行。`xx.x%` 行换算成字节数回调；其余行（curl 的报错）攒进
+/// errbuf 供失败时展示。
+fn run_curl_with_progress(
+    cmd: &mut Command,
+    total: u64,
+    progress: &mut dyn FnMut(KernelProgress),
+) -> std::io::Result<(std::process::ExitStatus, String)> {
+    cmd.stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut child = cmd.spawn()?;
+    let stderr = child.stderr.take().expect("stderr was just piped");
+    let mut reader = BufReader::new(stderr);
+
+    let mut last_pct = -1.0f64;
+    let mut errbuf = String::new();
+    let mut carry = String::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        carry.push_str(&String::from_utf8_lossy(&buf[..n]));
+        while let Some(pos) = carry.find(['\r', '\n']) {
+            let fragment = carry[..pos].trim().to_owned();
+            let rest = carry[pos + 1..].to_owned();
+            carry = rest;
+            match pct_of_fragment(&fragment) {
+                Some(pct) => {
+                    if pct > last_pct {
+                        last_pct = pct;
+                        progress(KernelProgress {
+                            stage: "下载中…".into(),
+                            downloaded: (pct / 100.0 * total as f64) as u64,
+                            total,
+                            percent: pct,
+                        });
+                    }
+                }
+                None => {
+                    // 进度条的装饰行（`#=#=#`）和真错误混在一起；错误以 curl: 开头。
+                    if fragment.starts_with("curl:") || !fragment.starts_with('#') {
+                        errbuf.push_str(&fragment);
+                        errbuf.push('\n');
+                    }
+                }
+            }
+        }
+    }
+    let status = child.wait()?;
+    Ok((status, errbuf))
+}
+
+/// 从进度条行 `… 34.5%` 里抠出百分比。非百分比行返回 None。
+fn pct_of_fragment(fragment: &str) -> Option<f64> {
+    let frag = fragment.trim();
+    let rest = frag.strip_suffix('%')?;
+    let token = rest.split_whitespace().next_back()?;
+    token.parse::<f64>().ok().filter(|p| (0.0..=100.0).contains(p))
+}
+
 // ---------------------------------------------------------------------------
 // 解压（tar.exe，Windows 10+ 自带 bsdtar，认 zip）
 // ---------------------------------------------------------------------------
 
 fn unzip(zip: &Path, dest: &Path) -> Result<()> {
-    let out = Command::new("tar.exe")
-        .arg("-xf")
-        .arg(zip)
-        .arg("-C")
-        .arg(dest)
-        .output()
-        .map_err(|e| KernelError::Download {
+    let mut cmd = Command::new("tar.exe");
+    cmd.arg("-xf").arg(zip).arg("-C").arg(dest);
+    hide_window(&mut cmd);
+    let out = cmd.output().map_err(|e| KernelError::Download {
             stage: "extract",
             reason: format!("tar.exe 启动失败: {e}"),
         })?;
@@ -537,15 +652,15 @@ fn system_proxy() -> Option<String> {
 /// 如 `http=127.0.0.1:7890;https=127.0.0.1:7890` 或裸 `127.0.0.1:7890`。
 #[cfg(windows)]
 fn windows_ie_proxy() -> Option<String> {
-    let out = Command::new("reg")
-        .args([
-            "query",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
-            "/v",
-            "ProxyServer",
-        ])
-        .output()
-        .ok()?;
+    let mut cmd = Command::new("reg");
+    cmd.args([
+        "query",
+        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+        "/v",
+        "ProxyServer",
+    ]);
+    hide_window(&mut cmd);
+    let out = cmd.output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -740,6 +855,22 @@ mod tests {
         assert!(KernelVersion::parse("nightly").is_err());
     }
 
+    /// `-#` 进度条行的百分比解析：裸百分比、`\r` 残留、装饰行、错误行。
+    #[test]
+    fn pct_of_fragment_parses_progress_bar_lines() {
+        assert_eq!(pct_of_fragment("                                                    34.5%"), Some(34.5));
+        assert_eq!(pct_of_fragment("0.2%"), Some(0.2));
+        assert_eq!(pct_of_fragment("####                                   100.0%"), Some(100.0));
+        // 装饰行 / 错误行 / 空行 → None（错误行由调用方进 errbuf）。
+        assert_eq!(pct_of_fragment("#=#=#"), None);
+        assert_eq!(pct_of_fragment("##O#-#"), None);
+        assert_eq!(pct_of_fragment("curl: (22) The requested URL returned error: 404"), None);
+        assert_eq!(pct_of_fragment(""), None);
+        // 混入非百分比尾巴的行不能误判。
+        assert_eq!(pct_of_fragment("0.3%32657720"), None);
+        assert_eq!(pct_of_fragment("abc 150.0%"), None, "超出 100% 的一律不认");
+    }
+
     /// 真网 E2E：拉目录 + 下载 2.6.4 装。默认 ignore，本地手动跑：
     /// `cargo test -p bin-kernel -- --ignored download_e2e`
     #[test]
@@ -758,8 +889,9 @@ mod tests {
         let store = KernelStore::new(&root);
 
         let mut stages = Vec::new();
-        let install = download_and_install(&store, pick, &mut |s| stages.push(s.to_string()))
-            .expect("download_and_install");
+        let install =
+            download_and_install(&store, pick, &mut |p: KernelProgress| stages.push(p.stage))
+                .expect("download_and_install");
         assert_eq!(install.manifest.origin, crate::manifest::Origin::Downloaded);
         assert!(install.core_path().is_file());
         assert!(install.cli_path().is_file());

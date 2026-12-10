@@ -11,6 +11,7 @@
 import type {
   AppEvent,
   InstanceView,
+  KernelProgress,
   KernelView,
   NodeInfo,
   RouteInfo,
@@ -198,6 +199,8 @@ const kernels: KernelView[] = [
     limits: ['无 UDP FEC', '无 DHCPv6'],
     core_path: '~/.bintier/kernels/easytier-2.6.4/easytier-core.exe',
     cli_path: '~/.bintier/kernels/easytier-2.6.4/easytier-cli.exe',
+    used_by: ['办公室'],
+    is_default: true,
   },
 ];
 
@@ -270,6 +273,10 @@ function tickOnce(): AppEvent[] {
 export function createMockBridge() {
   const listeners = new Set<(e: AppEvent) => void>();
   let timer: number | undefined;
+  /** 内核下载进度订阅者（同一时刻至多一个内核中心页面在听）。 */
+  let progressHandler: ((p: KernelProgress) => void) | null = null;
+  /** 模拟下载的计时器。 */
+  let dlTimer: number | undefined;
 
   /** 网络档案只活在内存里：刷新页面等于换一台干净的机器。 */
   const mockNetworks = new Map<string, { note: string; cidr: string | null }>();
@@ -679,11 +686,62 @@ export function createMockBridge() {
           limits: ['no-checksum-vs-upstream'],
           core_path: `~/.bintier/kernels/easytier-${version}/core.exe`,
           cli_path: `~/.bintier/kernels/easytier-${version}/cli.exe`,
+          used_by: [],
+          is_default: false,
         } as KernelView;
         const i = kernels.findIndex((x) => x.version === version);
         if (i >= 0) kernels[i] = k;
         else kernels.push(k);
+        // DEMO：模拟 33MB 下载在 ~2.5 秒内跑完，进度条有东西可看。
+        if (dlTimer !== undefined) window.clearInterval(dlTimer);
+        const total = 33_128_448;
+        let dl = 0;
+        dlTimer = window.setInterval(() => {
+          dl += total / 14;
+          if (dl >= total) {
+            window.clearInterval(dlTimer);
+            dlTimer = undefined;
+            progressHandler?.({ stage: '解压中…', downloaded: total, total, percent: 100 });
+            window.setTimeout(
+              () => progressHandler?.({ stage: '导入中…', downloaded: total, total, percent: 100 }),
+              350,
+            );
+            return;
+          }
+          progressHandler?.({
+            stage: '下载中…',
+            downloaded: Math.floor(dl),
+            total,
+            percent: (dl / total) * 100,
+          });
+        }, 180);
         return { ...k } as unknown as T;
+      }
+
+      case 'set_default_kernel': {
+        const version = String(args?.version ?? '');
+        if (!kernels.some((x) => x.version === version)) {
+          throw { code: 'E1001', message: `内核 ${version} 未安装` };
+        }
+        for (const k of kernels) k.is_default = k.version === version;
+        return { default_kernel_version: version } as unknown as T;
+      }
+
+      case 'uninstall_kernel': {
+        const version = String(args?.version ?? '');
+        const k = kernels.find((x) => x.version === version);
+        if (!k) throw { code: 'E1001', message: `内核 ${version} 未安装` };
+        if (k.origin === 'bundled') {
+          throw { code: 'E3001', message: '随包内核不可卸载' };
+        }
+        if (k.is_default) {
+          throw { code: 'E3001', message: `内核 ${version} 是默认内核，先切换默认` };
+        }
+        if ((k.used_by?.length ?? 0) > 0) {
+          throw { code: 'E3001', message: `被实例占用：${k.used_by!.join('、')}` };
+        }
+        kernels.splice(kernels.indexOf(k), 1);
+        return [...kernels] as unknown as T;
       }
 
       case 'restart_elevated':
@@ -714,6 +772,12 @@ export function createMockBridge() {
     },
     onCloseAsk: async () => () => {
       /* 浏览器没有关窗流程，事件永远不会发。 */
+    },
+    onKernelProgress: async (handler: (p: KernelProgress) => void) => {
+      progressHandler = handler;
+      return () => {
+        if (progressHandler === handler) progressHandler = null;
+      };
     },
   };
 }

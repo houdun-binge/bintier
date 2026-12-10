@@ -9,3 +9,4 @@ dist/
 *.tsbuildinfo
 .workbuddy/
 easytier-panic.log
+dist-release/

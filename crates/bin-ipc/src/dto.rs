@@ -182,6 +182,12 @@ pub struct KernelView {
     pub limits: Vec<String>,
     pub core_path: String,
     pub cli_path: String,
+    /// 正在（或将要）使用这个内核的实例名。内核中心的「占用」提示与卸载守卫都靠它。
+    #[serde(default)]
+    pub used_by: Vec<String>,
+    /// 是否为全局默认内核（新建实例继承它）。
+    #[serde(default)]
+    pub is_default: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
