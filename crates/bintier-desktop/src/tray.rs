@@ -301,6 +301,11 @@ pub fn hook_close(app: &AppHandle) {
             }
             api.prevent_close();
             let _ = handle.emit(CLOSE_ASK_EVENT, ());
+            // eval 直达兜底：不走 ACL 也不受 CSP 管（WebView2 ExecuteScript）。
+            // 若 listen 通道因权限或时机丢失，前端弹窗仍能被叫起来。
+            if let Some(w) = handle.get_webview_window("main") {
+                let _ = w.eval("window.__bintierOnCloseAsk && window.__bintierOnCloseAsk();");
+            }
         }
     });
 }

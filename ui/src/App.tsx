@@ -201,20 +201,27 @@ export default function App() {
   }, []);
 
   // -- 关窗询问：桌面壳拦下点 X 后发事件过来，这里弹三选框 -------------------
-  // Enter = 最小化（最高频选择），Esc = 取消（留在当前界面）。
+  // 双通道：listen 走常规事件；window.__bintierOnCloseAsk 由桌面壳 eval 直调兜底
+  // （listen 若因权限/时机失败，弹窗依然会出）。Enter = 最小化，Esc = 取消。
   useEffect(() => {
     let un: (() => void) | undefined;
     let alive = true;
 
+    const fire = () => setCloseAsk(true);
+    (window as unknown as Record<string, unknown>).__bintierOnCloseAsk = fire;
+
     (async () => {
       const bridge = await getBridge();
       if (!alive) return;
-      un = await bridge.onCloseAsk(() => setCloseAsk(true));
-    })();
+      un = await bridge.onCloseAsk(fire);
+    })().catch(() => {
+      // listen 通道失败不打扰用户：eval 兜底已经能叫起弹窗。
+    });
 
     return () => {
       alive = false;
       un?.();
+      delete (window as unknown as Record<string, unknown>).__bintierOnCloseAsk;
     };
   }, []);
 
