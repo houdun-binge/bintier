@@ -55,6 +55,7 @@ export type FaultCodeName =
   | 'kernel_probe_failed'
   | 'kernel_checksum_mismatch'
   | 'kernel_unsupported'
+  | 'kernel_download_failed'
   | 'launch_failed'
   | 'port_conflict'
   | 'crash_loop'
@@ -247,6 +248,17 @@ export interface MetricsView {
   traffic_source?: TrafficSource;
 }
 
+/**
+ * 详情页一次拿全的聚合视图。
+ *
+ * 后端用同一次采样同时产出 metrics 与 topology，node 读不到时为 null。
+ */
+export interface InstanceDetailView {
+  metrics: MetricsView;
+  topology: TopologyView;
+  node: NodeInfo | null;
+}
+
 /** 与 Rust `NatType` 一致：单元变体是字符串，`Other(String)` 是 `{ other: "..." }`。 */
 export type NatType =
   | 'unknown'
@@ -303,6 +315,30 @@ export interface SystemView {
   kernel_download_enabled: boolean;
   instance_count: number;
   running_count: number;
+}
+
+/** 设置页读到的全局开关。字段与 `bin_ipc::SettingsView` 一一对应。 */
+export interface SettingsView {
+  auto_start: boolean;
+  resume_on_launch: boolean;
+  log_retain_days: number;
+  base_dir: string;
+  app_version: string;
+  platform: string;
+  default_kernel_version: string;
+}
+
+/** `update_settings` 入参。只传改动的字段，缺省 = 不改。 */
+export interface UpdateSettingsInput {
+  autoStart?: boolean;
+  resumeOnLaunch?: boolean;
+  logRetainDays?: number;
+}
+
+/** 一条 `bin://` 分享链接。含密钥时由后端读凭据拼好，明文不经过前端。 */
+export interface ShareLinkView {
+  link: string;
+  includes_secret: boolean;
 }
 
 export interface KernelView {
@@ -491,6 +527,7 @@ export const FAULT_LABELS: Record<FaultCodeName, string> = {
   kernel_probe_failed: '内核探测失败',
   kernel_checksum_mismatch: '内核校验不通过',
   kernel_unsupported: '内核版本不支持',
+  kernel_download_failed: '内核下载失败',
   launch_failed: '拉起内核失败',
   port_conflict: '端口被占用',
   crash_loop: '反复崩溃',

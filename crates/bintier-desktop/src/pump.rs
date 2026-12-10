@@ -9,11 +9,18 @@
 use std::sync::Arc;
 
 use bin_ipc::{AppEvent, Backend, Collector, FnSink, EVENT_CHANNEL};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::notifications::Notifier;
 
 /// 启动采集。返回值必须被持有：`Collector` 的 `Drop` 会停线程并冲掉最后一批事件。
 pub fn spawn(app: AppHandle, backend: Arc<Backend>) -> std::io::Result<Collector> {
     let sink = FnSink(move |events: Vec<AppEvent>| {
+        // 通知先于 emit：窗口隐藏时 emit 仍会成功（前端只是看不见），
+        // 不能把「窗口不可见」误判成「用户已经知道」。
+        if let Some(notifier) = app.try_state::<Notifier>() {
+            notifier.observe(&app, &events);
+        }
         for event in events {
             // 窗口已销毁时 emit 会失败：这一批直接丢掉即可，采集线程不因此退出
             // （用户可能只是关了窗口又开，子进程由 Job Object 兜底回收）。

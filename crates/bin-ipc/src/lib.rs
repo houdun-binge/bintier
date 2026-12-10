@@ -12,6 +12,7 @@ pub mod dispatch;
 pub mod dto;
 pub mod error;
 pub mod events;
+pub mod share;
 pub mod tail;
 
 pub use backend::{default_listeners, human_rate, Backend};
@@ -24,11 +25,11 @@ pub use collector::{
 pub use dispatch::{dispatch, dispatch_str, COMMANDS};
 pub use dto::{
     AddServerInput, CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals,
-    DashboardView, DownloadKernelInput, ImportKernelInput, InstanceView, KernelView, LogTail,
-    MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue, PreflightReport,
-    PurgeEventsView, RemoteKernelView, RoutesView, RunningView, ServerView, SystemView,
-    TimelineEntry, TopologyView, UpdateInstanceInput, UpdateServerInput, UpsertNetworkInput,
-    VerifyView,
+    DashboardView, DownloadKernelInput, ImportKernelInput, InstanceDetailView, InstanceView,
+    KernelView, LogTail, MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue,
+    PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, RunningView, ServerView,
+    SettingsView, ShareLinkView, SystemView, TimelineEntry, TopologyView, UpdateInstanceInput,
+    UpdateServerInput, UpdateSettingsInput, UpsertNetworkInput, VerifyView,
 };
 pub use error::{code, IpcError};
 pub use events::{AppEvent, EVENT_CHANNEL};

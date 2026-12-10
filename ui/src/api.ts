@@ -13,7 +13,9 @@ import type {
   DashboardView,
   DownloadKernelInput,
   ImportKernelInput,
+  InstanceDetailView,
   InstanceView,
+  IpcError,
   KernelProgress,
   KernelView,
   ListenersSection,
@@ -26,10 +28,13 @@ import type {
   RemoteKernelView,
   RouteInfo,
   ServerView,
+  SettingsView,
+  ShareLinkView,
   SystemView,
   TopologyView,
   UpdateInstanceInput,
   UpdateServerInput,
+  UpdateSettingsInput,
   UpsertNetworkInput,
   VerifyView,
 } from './types';
@@ -97,6 +102,14 @@ export function getBridge(): Promise<Bridge> {
 
 export const api = {
   systemInfo: () => call<SystemView>('system_info'),
+  /** 设置页：全局开关 + 只读环境信息。 */
+  settings: () => call<SettingsView>('get_settings'),
+  /** 增量保存设置；返回保存后的完整设置。 */
+  updateSettings: (input: UpdateSettingsInput) =>
+    call<SettingsView>('update_settings', { input }),
+  /** 生成分享链接。`includeSecret` 为真时由后端读凭据，明文不经过前端。 */
+  shareInstance: (instanceId: string, includeSecret = false) =>
+    call<ShareLinkView>('share_instance', { instanceId, includeSecret }),
   /** 总览聚合。`fast` 只读缓存不采样，用于首屏。 */
   dashboard: (fast = false) => call<DashboardView>('dashboard_summary', { fast }),
   listenerDefaults: () => call<ListenersSection>('listener_defaults'),
@@ -129,6 +142,12 @@ export const api = {
   metrics: (instanceId: string) => call<MetricsView>('instance_metrics', { instanceId }),
   topology: (instanceId: string) => call<TopologyView>('instance_topology', { instanceId }),
   node: (instanceId: string) => call<NodeInfo | null>('instance_node', { instanceId }),
+  /**
+   * 详情页一次拿全（指标 + 拓扑 + 本机）。后端在同一把锁里只采一次样，
+   * 避免 metrics/topology 分两次采样导致 peer 数与吞吐对不上。
+   */
+  detail: (instanceId: string) =>
+    call<InstanceDetailView>('instance_detail', { instanceId }),
   routes: (instanceId: string) => call<RouteInfo[]>('instance_routes', { instanceId }),
   log: (instanceId: string, lines = 200) => call<LogTail>('instance_log', { instanceId, lines }),
   kernels: () => call<KernelView[]>('list_kernels'),
@@ -175,4 +194,22 @@ export function errorText(e: unknown): string {
   }
   if (e instanceof Error) return e.message;
   return String(e);
+}
+
+/** 把任意异常收敛成结构化错误，供故障人话卡使用。 */
+export function asIpcError(e: unknown): IpcError {
+  if (typeof e === 'object' && e !== null && 'code' in e) {
+    const err = e as Partial<IpcError> & { code: unknown };
+    return {
+      code: String(err.code),
+      message: err.message ? String(err.message) : '',
+      hint: err.hint ? String(err.hint) : '',
+      detail: err.detail ? String(err.detail) : undefined,
+    };
+  }
+  return {
+    code: 'B1900',
+    message: e instanceof Error ? e.message : String(e),
+    hint: '重试一次；若持续出现请展开技术细节并导出日志',
+  };
 }

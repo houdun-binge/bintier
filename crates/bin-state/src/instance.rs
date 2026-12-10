@@ -48,6 +48,9 @@ pub fn can_transition(from: InstanceState, to: InstanceState) -> bool {
         (Created, Starting) | (Created, Stopped) | (Created, Faulted) => true,
         (Starting, Running) | (Starting, Faulted) | (Starting, Stopping) => true,
         (Running, Stopping) | (Running, Faulted) => true,
+        // 崩溃自动重启：进程没了之后回到「启动中」，退避窗口里界面不该显示
+        // 「已停止」——用户没点停止，内核马上还会回来。
+        (Running, Starting) => true,
         (Stopping, Stopped) | (Stopping, Faulted) => true,
         // 从已停止/异常重新拉起
         (Stopped, Starting) | (Faulted, Starting) => true,

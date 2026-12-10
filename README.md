@@ -91,7 +91,7 @@ cargo build --release -p bintier-app
 ```bash
 cd crates/bintier-desktop
 ./build-msvc.sh build --release
-# 产物：crates/bintier-desktop/target/release/bintier-desktop.exe
+# 产物：crates/bintier-desktop/target/release/BinTier.exe
 ```
 
 `build-msvc.sh` 用 `cargo-xwin` + `rust-lld` + gcc/ar/windres shim 组成免安装管理员权限的 MSVC 链接链，不需要装 Visual Studio。
@@ -108,7 +108,7 @@ cd crates/bintier-desktop
 
 ```bash
 # 桌面端
-./crates/bintier-desktop/target/release/bintier-desktop.exe
+./crates/bintier-desktop/target/release/BinTier.exe
 
 # CLI（与桌面端共用同一套 IPC 命令与数据目录）
 ./target/release/bintier-cli.exe ipc commands          # 列出全部命令
@@ -117,11 +117,16 @@ cd crates/bintier-desktop
 
 数据目录：`~/.bintier/`（实例配置、运行态、内核日志）。
 
-TUN 组网需要管理员权限。未提权时启动 TUN 实例会收到 `E5001`，界面提供「以管理员重启」。
+TUN 组网需要管理员权限。未提权时点 TUN 实例的「启动」会先弹出权限提示（不是首页常驻告警），
+可直接「以管理员重启」；绕过提示启动失败时仍会收到 `E5001` 人话卡。
 
 **关闭窗口不会退出程序**：点 X 只把窗口收到托盘（实例继续运行），托盘图标左键唤回、
 右键菜单里才有「退出 BinTier」。Windows 首次运行会把新图标放进任务栏折叠区（`^`），
 需要固定的话把它拖到任务栏上。
+
+**同时只跑一个**：再次双击程序不会开出第二个窗口，只会把已有窗口叫回前台（
+托盘隐藏状态同样有效），新进程立刻退出。可执行文件直接叫 `BinTier.exe`，
+和窗口标题一致，任务管理器里不会再看到 `bintier-desktop.exe`。
 
 ---
 
@@ -133,7 +138,7 @@ cargo test --workspace --offline
 # bin-rpc 21 / bin-kernel 28 / bin-process 15 / bin-instance 14 / bin-platform 7）
 
 cd crates/bintier-desktop && ./build-msvc.sh test --offline
-# 2 passed / 0 failed（桌面壳：命令名规范 + 托盘退出标志默认值）
+# 11 passed / 0 failed（桌面壳：命令名规范、托盘菜单/提示语、故障通知文案、单实例参数）
 ```
 
 前端类型检查：

@@ -59,9 +59,15 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
 | `list_remote_kernels` | — | `RemoteKernelView[]` | `E1006` |
 | `download_kernel` | `input: {version}` | `KernelView` | `E1001` `E1006` |
 | `instance_metrics` | `instanceId` | `MetricsView` | — |
+| `instance_detail` | `instanceId` | `InstanceDetailView` | — |
 | `instance_topology` | `instanceId` | `TopologyView` | `B1002` `E4001` |
 | `instance_node` | `instanceId` | `NodeView` | `B1002` `E4001` |
 | `instance_routes` | `instanceId` | `RoutesView` | `B1002` `E4001` |
+
+> `instance_detail` 是详情页的复合读：后端持有全局锁后只调用一次 `sample()`，同时产出
+> `metrics` 与 `topology`，再单独补一次 `node`。两者出自同一拍，避免前端并发调
+> `instance_metrics` / `instance_topology` 时各采一次样、peer 数与吞吐对不上。
+> 非运行实例返回空 `metrics` 与空 `topology`、`node = null`；`node` 读取失败不影响整包。
 | `instance_log` | `instanceId`, `lines?` | `LogTail` | `B1005` |
 
 ## 错误码空间

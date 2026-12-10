@@ -25,6 +25,8 @@ pub mod code {
     pub const NOT_FOUND: &str = "B1004";
     /// 参数非法（命令层前置校验）。
     pub const BAD_INPUT: &str = "B1005";
+    /// 开机自启写注册表失败（权限 / 组策略）。
+    pub const AUTO_START: &str = "B1007";
     /// 未归类的内部错误。
     pub const INTERNAL: &str = "B1900";
 }
@@ -222,6 +224,7 @@ mod tests {
             code::ALREADY_RUNNING,
             code::NOT_FOUND,
             code::BAD_INPUT,
+            code::AUTO_START,
             code::INTERNAL,
         ] {
             assert!(c.starts_with('B'), "{c}");

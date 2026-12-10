@@ -2448,6 +2448,454 @@ button.primary:hover:not(:disabled) {
 }
 
 /* ---------------------------------------------------------------------------
+   故障人话卡
+
+   错误码与原始文本都收进折叠区；主视线只留「发生了什么 + 下一步」。
+   banner 里复用时去边去底，避免在红色横条里再套一张卡片。
+   -------------------------------------------------------------------------- */
+.fault-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--panel-2);
+  border: 1px solid rgba(255, 107, 107, 0.28);
+  border-radius: 10px;
+}
+
+.banner-fault {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 16px 8px 12px;
+}
+
+.banner-fault .fault-card {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  background: transparent;
+  border: none;
+}
+
+.banner-close {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.fault-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fault-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 107, 107, 0.16);
+  border: 1px solid rgba(255, 107, 107, 0.5);
+  color: #ffb4b4;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.fault-head-text {
+  min-width: 0;
+}
+
+.fault-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffd7d7;
+}
+
+.fault-code {
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 0.04em;
+}
+
+.fault-sub {
+  margin-top: 1px;
+  font-size: 13px;
+  color: #ffb4b4;
+}
+
+.fault-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fault-section p,
+.share-howto p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.fault-label,
+.share-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+}
+
+.fault-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.fault-details {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 8px;
+}
+
+.fault-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-dim);
+  user-select: none;
+}
+
+.fault-details summary:hover {
+  color: var(--text);
+}
+
+.fault-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.fault-detail-body p {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   分享弹窗
+   -------------------------------------------------------------------------- */
+.share-dialog {
+  width: min(560px, 100%);
+}
+
+.share-kv {
+  margin: 0;
+}
+
+.share-secret {
+  align-items: flex-start;
+  padding: 12px 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.share-warning {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(240, 180, 41, 0.1);
+  border: 1px solid rgba(240, 180, 41, 0.35);
+  color: #ffe1a3;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.share-note {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(75, 163, 255, 0.07);
+  border: 1px solid rgba(75, 163, 255, 0.22);
+  color: #cfe4ff;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.share-link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.share-link-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.share-link {
+  width: 100%;
+  resize: vertical;
+  min-height: 76px;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.share-howto {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ---------------------------------------------------------------------------
+   设置页
+   -------------------------------------------------------------------------- */
+.settings-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 22px 28px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 940px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.settings-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.settings-head h1 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+
+.settings-head p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.settings-msg {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 12px;
+}
+
+.settings-section {
+  padding: 16px 18px;
+}
+
+.settings-section h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.settings-section h2 + .setting-row {
+  border-top: none;
+}
+
+.setting-row.is-disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.setting-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.setting-days {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.setting-days input {
+  width: 76px;
+  text-align: right;
+}
+
+.settings-kv {
+  margin: 4px 0 0;
+}
+
+.settings-kv dd {
+  word-break: break-all;
+}
+
+/* 开关：原生 checkbox 画成拨杆，键盘/读屏语义不变 */
+input.switch {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  border-radius: 999px;
+  background: #263241;
+  border: 1px solid var(--line);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+input.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #c9d4df;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+input.switch:checked {
+  background: rgba(75, 163, 255, 0.75);
+  border-color: rgba(75, 163, 255, 0.9);
+}
+
+input.switch:checked::after {
+  transform: translateX(18px);
+  background: #08121c;
+}
+
+input.switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   新建实例：场景选择
+   -------------------------------------------------------------------------- */
+.scenario-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.scenario-lead {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.scenario-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  text-align: left;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.scenario-card:hover {
+  border-color: rgba(75, 163, 255, 0.55);
+  background: rgba(75, 163, 255, 0.07);
+}
+
+.scenario-glyph {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(75, 163, 255, 0.12);
+  color: var(--accent);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.scenario-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.scenario-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.scenario-hint {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(61, 220, 151, 0.14);
+  color: var(--p2p);
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.scenario-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.scenario-foot {
+  margin: 0;
+}
+
+.scenario-tip {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(75, 163, 255, 0.08);
+  border: 1px solid rgba(75, 163, 255, 0.25);
+  color: #cfe4ff;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* ---------------------------------------------------------------------------
  * P1：全局健康灯 + 异常强化
  * -------------------------------------------------------------------------- */
 

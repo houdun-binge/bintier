@@ -10,3 +10,5 @@ dist/
 .workbuddy/
 easytier-panic.log
 dist-release/
+.tmp-patch/
+.tmp-shots/

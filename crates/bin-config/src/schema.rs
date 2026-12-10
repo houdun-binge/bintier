@@ -82,6 +82,12 @@ pub struct GlobalConfig {
     pub theme: String,
     pub tray_enabled: bool,
     pub auto_start: bool,
+    /// 程序启动时恢复「上次退出前仍在运行」的实例。
+    ///
+    /// 与 auto_start 是两件事：auto_start 指开机自启这个程序，本字段指
+    /// 程序起来后要不要顺手把上次在跑的实例拉起来。合在一起会让「只想开机
+    /// 看一眼状态」的用户被迫连网，所以拆开。
+    pub resume_on_launch: bool,
     pub log_retain_days: u32,
 }
 
@@ -97,6 +103,7 @@ impl Default for GlobalConfig {
             theme: default_theme(),
             tray_enabled: default_true(),
             auto_start: false,
+            resume_on_launch: false,
             log_retain_days: default_log_retain_days(),
         }
     }

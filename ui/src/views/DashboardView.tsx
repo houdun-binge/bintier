@@ -65,7 +65,6 @@ interface Props {
   onShare: (id: string) => void;
   onCreate: () => void;
   onOpenKernel: () => void;
-  onRestartElevated: () => void;
 }
 
 /** 异常置顶 → 运行中 → 已停止；同组按名称。 */
@@ -133,10 +132,8 @@ function localTotals(rows: DashboardInstance[]): DashboardTotals {
 
 function buildAlerts(
   rows: DashboardInstance[],
-  system: SystemView | null,
   onOpen: (id: string) => void,
   onRestart: (id: string) => void,
-  onRestartElevated: () => void,
 ): DashAlert[] {
   const alerts: DashAlert[] = [];
   for (const r of rows) {
@@ -181,14 +178,6 @@ function buildAlerts(
       });
     }
   }
-  if (system && !system.elevated && rows.some((r) => r.kind === 'tun')) {
-    alerts.push({
-      key: 'elevated',
-      level: 'warn',
-      text: '未提权：TUN 组网需要管理员权限，启动会直接拒绝（E5001）',
-      actions: [{ label: '以管理员重启', run: onRestartElevated, primary: true }],
-    });
-  }
   // 错误优先：用户从上往下读，第一条应该是「现在就坏了的」。
   return alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1));
 }
@@ -216,7 +205,6 @@ export function DashboardView({
   onShare,
   onCreate,
   onOpenKernel,
-  onRestartElevated,
 }: Props) {
   const { view, history, series, error } = data;
   const setFilter = onFilterChange;
@@ -279,8 +267,8 @@ export function DashboardView({
   }, [visible, filter]);
 
   const alerts = useMemo(
-    () => buildAlerts(visible, system, onOpen, onRestart, onRestartElevated),
-    [visible, system, onOpen, onRestart, onRestartElevated],
+    () => buildAlerts(visible, onOpen, onRestart),
+    [visible, onOpen, onRestart],
   );
 
   const onPurged = useCallback(() => data.refresh(), [data]);
