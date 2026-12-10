@@ -257,16 +257,23 @@ pub fn instance_log(
 
 /// 退出程序。
 ///
-/// 托盘菜单是主入口，但 Windows 只在进程有前台权限时才允许弹 `TrackPopupMenu`，
-/// 托盘图标默认又被塞进任务栏折叠区——两条叠加，用户可能根本找不到「退出」。
-/// 所以顶栏给一个等价入口，走同一条路：先置 QuitFlag 再 exit，
-/// 否则窗口的 CloseRequested 会把窗口藏起来、看起来像「点了没反应」。
+/// Windows 托盘菜单在任务栏折叠区里可能很难点，顶栏给一个等价入口。
+/// 走 `tray::quit_stopping_all`：先停所有运行中实例再退，与托盘「退出」同一条路。
 #[tauri::command]
 pub fn quit_app(app: tauri::AppHandle) {
-    if let Some(f) = app.try_state::<crate::tray::QuitFlag>() {
-        f.set();
-    }
-    app.exit(0);
+    crate::tray::quit_stopping_all(&app);
+}
+
+/// 关窗询问框选「最小化到托盘」：只藏窗口，实例照跑。
+#[tauri::command]
+pub fn hide_main_window(app: tauri::AppHandle) {
+    crate::tray::hide_to_tray(&app);
+}
+
+/// 关窗询问框选「退出并关闭所有实例」：优雅停完实例再退出。
+#[tauri::command]
+pub fn quit_and_stop_all(app: tauri::AppHandle) {
+    crate::tray::quit_stopping_all(&app);
 }
 
 /// 以管理员身份重启 BinTier（UAC）。TUN 组网必须提权，这是给 E5001 的逃生口。

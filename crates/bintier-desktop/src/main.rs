@@ -78,6 +78,8 @@ fn main() {
             commands::instance_log,
             commands::restart_elevated,
             commands::quit_app,
+            commands::hide_main_window,
+            commands::quit_and_stop_all,
         ])
         .setup(move |app| {
             // 托盘与关闭拦截：先登记意图标志，再建图标，最后挂窗口事件。
@@ -142,6 +144,8 @@ mod tests {
             "instance_log",
             "restart_elevated",
             "quit_app",
+            "hide_main_window",
+            "quit_and_stop_all",
         ];
         for n in names {
             assert!(

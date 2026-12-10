@@ -2425,3 +2425,24 @@ button.alert-more:hover {
   border: 1px solid var(--line);
   border-radius: 10px;
 }
+
+/* ---------------------------------------------------------------------------
+ * 关窗询问框：点 X 后的三选（最小化 / 退出并关实例 / 取消）。
+ * -------------------------------------------------------------------------- */
+.close-ask {
+  width: 440px;
+}
+
+.close-ask .modal-sub {
+  margin: 0;
+}
+
+button.primary {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+
+button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
