@@ -108,7 +108,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bin-config"
-version = "1.0.0"
+version = "1.0.5"
 dependencies = [
  "hex",
  "serde",
@@ -120,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "bin-instance"
-version = "1.0.0"
+version = "1.0.5"
 dependencies = [
  "bin-config",
  "bin-kernel",
@@ -135,7 +135,7 @@ dependencies = [
 
 [[package]]
 name = "bin-ipc"
-version = "1.0.0"
+version = "1.0.5"
 dependencies = [
  "bin-config",
  "bin-instance",
@@ -150,7 +150,7 @@ dependencies = [
 
 [[package]]
 name = "bin-kernel"
-version = "1.0.0"
+version = "1.0.5"
 dependencies = [
  "bin-config",
  "hex",
@@ -162,14 +162,14 @@ dependencies = [
 
 [[package]]
 name = "bin-platform"
-version = "1.0.0"
+version = "1.0.5"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "bin-process"
-version = "1.0.0"
+version = "1.0.5"
 dependencies = [
  "bin-config",
  "bin-kernel",
@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "bin-rpc"
-version = "1.0.0"
+version = "1.0.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "bin-state"
-version = "1.0.0"
+version = "1.0.5"
 dependencies = [
  "bin-rpc",
  "serde",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "bintier-desktop"
-version = "1.0.0"
+version = "1.0.5"
 dependencies = [
  "bin-config",
  "bin-ipc",
