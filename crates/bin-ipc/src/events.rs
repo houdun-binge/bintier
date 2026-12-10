@@ -61,6 +61,7 @@ mod tests {
             kernel_version: "2.6.4".into(),
             network_name: "home".into(),
             ipv4: Some("10.126.126.10".into()),
+            socks5_port: None,
             dhcp: false,
             hostname: "bintier-home".into(),
             listeners: bin_config::ListenersSection::default(),

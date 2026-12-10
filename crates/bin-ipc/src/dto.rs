@@ -41,6 +41,9 @@ pub struct InstanceView {
     pub listeners: ListenersSection,
     pub peers: Vec<PeerEntry>,
     pub proxy_networks: Vec<ProxyNetwork>,
+    /// `kind = proxy` 的本机 SOCKS5 端口；其他 kind 为 None。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socks5_port: Option<u16>,
     /// EasyTier `[flags]` 高级开关（低延迟优先 / 私有模式 / KCP…）。
     #[serde(default)]
     pub advanced: AdvancedFlags,
@@ -85,6 +88,9 @@ pub struct CreateInstanceInput {
     pub ipv4: Option<String>,
     #[serde(default)]
     pub dhcp: bool,
+    /// `kind = proxy` 时的本机 SOCKS5 监听端口；其他 kind 忽略。
+    #[serde(default)]
+    pub socks5_port: Option<u16>,
     /// 留空则继承 `global.default_kernel_version`。
     #[serde(default)]
     pub kernel_version: Option<String>,
@@ -117,6 +123,10 @@ pub struct UpdateInstanceInput {
     pub ipv4: Option<String>,
     #[serde(default)]
     pub dhcp: Option<bool>,
+    /// `Some(端口)` = 设置（proxy 模式必填）；`Some(0)` = 清除；
+    /// `None` = 不改动。
+    #[serde(default)]
+    pub socks5_port: Option<u16>,
     #[serde(default)]
     pub kernel_version: Option<String>,
     #[serde(default)]
@@ -291,6 +301,10 @@ pub struct DashboardInstance {
     pub network_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ipv4: Option<String>,
+
+    /// `kind = proxy` 的本机 SOCKS5 端口；卡片角标与「复制代理地址」用。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socks5_port: Option<u16>,
 
     /// 远端节点分项计数（`local` 成本不计入，与拓扑 diff 口径一致）。
     pub online: usize,
@@ -474,6 +488,7 @@ mod tests {
             kernel_version: "2.6.4".into(),
             network_name: "home".into(),
             ipv4: Some("10.126.126.10".into()),
+            socks5_port: None,
             dhcp: false,
             hostname: "bintier-home".into(),
             listeners: ListenersSection::default(),

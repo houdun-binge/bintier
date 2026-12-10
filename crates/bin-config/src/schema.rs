@@ -140,6 +140,9 @@ pub enum InstanceKind {
     #[default]
     Tun,
     Relay,
+    /// 无 TUN 代理组网：不创建虚拟网卡，本机经内核 SOCKS5 端口访问虚拟网。
+    /// 免管理员权限（E5001 不触发）；ICMP/ping 不通，无法配代理的软件不可达。
+    Proxy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -360,6 +363,11 @@ pub struct InstanceConfig {
     #[serde(default, skip_serializing_if = "AdvancedFlags::is_default")]
     pub advanced: AdvancedFlags,
 
+    /// `kind = proxy` 时的本机 SOCKS5 监听端口（内核顶层 `socks5` 键）。
+    /// 其他 kind 下必须为 None。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socks5_port: Option<u16>,
+
     #[serde(default, skip_serializing_if = "RuntimeSection::is_empty")]
     pub runtime: RuntimeSection,
 }
@@ -378,6 +386,7 @@ impl InstanceConfig {
             peers: Vec::new(),
             proxy_networks: Vec::new(),
             advanced: AdvancedFlags::default(),
+            socks5_port: None,
             runtime: RuntimeSection::default(),
         }
     }
@@ -448,6 +457,23 @@ impl InstanceConfig {
                         "network.ipv4",
                         "kind=relay must leave ipv4 empty (no TUN device)",
                     ));
+                }
+            }
+            InstanceKind::Proxy => {
+                if self.network.ipv4.is_none() && !self.network.dhcp {
+                    return Err(ConfigError::validation(
+                        "network.ipv4",
+                        "kind=proxy requires ipv4 or dhcp=true (本机需要虚拟网身份)",
+                    ));
+                }
+                match self.socks5_port {
+                    Some(port) if port > 0 => {}
+                    _ => {
+                        return Err(ConfigError::validation(
+                            "socks5_port",
+                            "kind=proxy requires a socks5 listen port",
+                        ));
+                    }
                 }
             }
         }

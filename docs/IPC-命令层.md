@@ -39,6 +39,8 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
 | `preflight_instance` | `instanceId` | `PreflightReport` | `B1004` |
 | `instance_dir_path` | `instanceId` | `string` | `B1004` |
 | `create_instance` | `input: CreateInstanceInput` | `InstanceView` | `E3001` `E3002` |
+
+> **组网模式（`kind`）**：`tun`（默认，TUN 网卡，要管理员）/ `proxy`（无 TUN，本机 SOCKS5 端口进虚拟网，免管理员，`socks5Port` 必填）/ `relay`（无 TUN 纯转发，免管理员）。`proxy` 渲染 `[flags] no_tun = true` + 顶层 `socks5 = 端口`；preflight 仅 `tun` 检查提权，SOCKS5 端口并入占用检查；同 IP 冲突检测覆盖 `tun` + `proxy`。
 | `update_instance` | `instanceId`, `patch: UpdateInstanceInput` | `InstanceView` | `B1001` `E1001` `E3001` |
 | `remove_instance` | `instanceId` | `null` | `B1004` |
 | `start_instance` | `instanceId` | `InstanceView` | `E1001` `E1004` `E2002` `E2004` `E3002` |

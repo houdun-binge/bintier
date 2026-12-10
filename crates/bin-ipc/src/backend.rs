@@ -282,10 +282,15 @@ impl Backend {
         if let Some(a) = input.advanced {
             cfg.advanced = a;
         }
+        cfg.socks5_port = input.socks5_port.filter(|p| *p > 0);
 
         // Relay 型不许带 ipv4：这里直接纠正，而不是留给 validate 报错。
         if cfg.kind == InstanceKind::Relay {
             cfg.network.ipv4 = None;
+        }
+        // socks5 端口只属于 Proxy 型；其他 kind 即使误传也清掉。
+        if cfg.kind != InstanceKind::Proxy {
+            cfg.socks5_port = None;
         }
 
         let created = inner
@@ -304,6 +309,11 @@ impl Backend {
             &created.name,
             if created.kind == InstanceKind::Relay {
                 "新建实例（仅中转）".to_string()
+            } else if created.kind == InstanceKind::Proxy {
+                format!(
+                    "新建实例（无 TUN 代理 · SOCKS5 :{}）",
+                    created.socks5_port.unwrap_or(0)
+                )
             } else {
                 format!(
                     "新建实例 · {}",
@@ -339,6 +349,9 @@ impl Backend {
             if kind == InstanceKind::Relay {
                 cfg.network.ipv4 = None;
             }
+            if kind != InstanceKind::Proxy {
+                cfg.socks5_port = None;
+            }
         }
         // `Some("")` 表示清空，`None` 表示不动。
         if let Some(ip) = patch.ipv4.as_deref() {
@@ -346,6 +359,10 @@ impl Backend {
         }
         if let Some(dhcp) = patch.dhcp {
             cfg.network.dhcp = dhcp;
+        }
+        // socks5 端口：`Some(0)` 清除，`Some(>0)` 设置，`None` 不动。
+        if let Some(p) = patch.socks5_port {
+            cfg.socks5_port = if p > 0 { Some(p) } else { None };
         }
         if let Some(v) = patch.kernel_version.as_deref() {
             let v = v.trim();
@@ -447,6 +464,11 @@ impl Backend {
         let view = inner.view(id)?;
         let text = if view.kind == InstanceKind::Relay {
             "已启动 · 仅中转".to_string()
+        } else if view.kind == InstanceKind::Proxy {
+            format!(
+                "已启动 · 无 TUN 代理 · SOCKS5 127.0.0.1:{}",
+                view.socks5_port.unwrap_or(0)
+            )
         } else {
             format!(
                 "已启动 · {}",
@@ -991,6 +1013,7 @@ impl Inner {
             listeners: cfg.listeners.clone(),
             peers: cfg.peers.clone(),
             proxy_networks: cfg.proxy_networks.clone(),
+            socks5_port: cfg.socks5_port,
             advanced: cfg.advanced.clone(),
             status: status.clone(),
             // 默认 None：只有 `list_instances` 会为了侧栏补上（单条 get 也走这里，
@@ -1041,6 +1064,7 @@ impl Inner {
             health_label: status.health_label().to_string(),
             network_name: cfg.network.name.clone(),
             ipv4: cfg.network.ipv4.clone(),
+            socks5_port: cfg.socks5_port,
             online,
             p2p,
             relay,
@@ -1532,6 +1556,7 @@ mod tests {
             secret: "s3cret".into(),
             kind: Some(InstanceKind::Tun),
             ipv4: Some("10.126.126.10".into()),
+            socks5_port: None,
             dhcp: false,
             kernel_version: None,
             listeners: None,
@@ -1873,6 +1898,7 @@ mod tests {
             health_label: "x".into(),
             network_name: "net".into(),
             ipv4: Some("10.0.0.1".into()),
+            socks5_port: None,
             online,
             p2p: online,
             relay: 0,

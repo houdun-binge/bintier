@@ -429,9 +429,10 @@ export function createMockBridge() {
           id: `inst-${Date.now()}`,
           name,
           network_name: String(input.networkName ?? name),
-          kind: (input.kind as 'tun' | 'relay') ?? 'tun',
+          kind: (input.kind as 'tun' | 'relay' | 'proxy') ?? 'tun',
           ipv4: (input.ipv4 as string | undefined) ?? '10.126.126.20',
           dhcp: Boolean(input.dhcp),
+          socks5_port: (input.socks5Port as number | undefined) ?? undefined,
           peers: ((input.peers as string[] | undefined) ?? []).map((uri) => ({ uri })),
           advanced: input.advanced as never,
           status: {
@@ -457,7 +458,10 @@ export function createMockBridge() {
         const patch = (args?.patch ?? {}) as Record<string, unknown>;
         if (typeof patch.name === 'string') found.name = patch.name;
         if (typeof patch.networkName === 'string') found.network_name = patch.networkName;
-        if (patch.kind === 'tun' || patch.kind === 'relay') found.kind = patch.kind;
+        if (patch.kind === 'tun' || patch.kind === 'relay' || patch.kind === 'proxy')
+          found.kind = patch.kind;
+        if (typeof patch.socks5Port === 'number')
+          found.socks5_port = patch.socks5Port > 0 ? patch.socks5Port : undefined;
         if (typeof patch.ipv4 === 'string') found.ipv4 = patch.ipv4 || undefined;
         if (typeof patch.dhcp === 'boolean') found.dhcp = patch.dhcp;
         if (Array.isArray(patch.peers))
