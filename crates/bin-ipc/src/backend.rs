@@ -517,8 +517,7 @@ impl Backend {
 
     pub fn list_kernels(&self) -> Result<Vec<KernelView>, IpcError> {
         let inner = self.lock();
-        let list = inner.mgr.kernels().list().map_err(IpcError::from)?;
-        Ok(list.iter().map(|m| kernel_view(inner.mgr.paths(), m)).collect())
+        list_kernels_locked(&inner)
     }
 
     pub fn probe_kernel(&self, version: &str) -> Result<Vec<String>, IpcError> {
@@ -541,11 +540,17 @@ impl Backend {
                 Path::new(&input.cli_path),
             )
             .map_err(IpcError::from)?;
+        let _ = install;
         // 导入后立刻探测：能力指纹决定启动参数，晚探测就是晚踩坑。
         let _ = inner.mgr.kernels().probe(&v);
         let manifest = inner.mgr.kernels().install(&v).map_err(IpcError::from)?;
-        let _ = install;
-        Ok(kernel_view(inner.mgr.paths(), &manifest.manifest))
+        let usage = kernel_usage_map(&inner.mgr.list().map_err(IpcError::from)?);
+        Ok(kernel_view(
+            inner.mgr.paths(),
+            &manifest.manifest,
+            usage.get(manifest.manifest.version.as_str()).cloned().unwrap_or_default(),
+            manifest.manifest.version.as_str() == inner.mgr.store().global().map_err(IpcError::from)?.default_kernel_version,
+        ))
     }
 
     pub fn verify_kernel(&self, version: &str) -> Result<VerifyView, IpcError> {
@@ -589,7 +594,15 @@ impl Backend {
     }
 
     /// 下载并安装指定版本。已装则覆盖重装（下载是明确用户意图）。
-    pub fn download_kernel(&self, input: DownloadKernelInput) -> Result<KernelView, IpcError> {
+    ///
+    /// `progress`：可选进度回调（阶段 + 字节数），桌面壳拿去 emit 给前端画
+    /// 进度条；`None` 时只把阶段变化记进事件流。下载全程持锁——后端天然
+    /// 串行，同一时刻只有一个下载在跑。
+    pub fn download_kernel(
+        &self,
+        input: DownloadKernelInput,
+        progress: Option<&dyn Fn(bin_kernel::KernelProgress)>,
+    ) -> Result<KernelView, IpcError> {
         let inner = self.lock();
         let v = KernelVersion::parse(&input.version).map_err(IpcError::from)?;
         let remote = bin_kernel::fetch_catalog().map_err(IpcError::from)?;
@@ -603,11 +616,18 @@ impl Backend {
             })?;
         let name = format!("下载内核 {}", v);
         inner.record("info", "kernel", None, &name, "开始下载");
-        let install =
-            bin_kernel::download_and_install(inner.mgr.kernels(), pick, &mut |_stage| {
-                // 进度只进事件流（UI 圈 + 最终列表刷新就够）；不另开 progress 通道。
-            })
-            .map_err(IpcError::from)?;
+        let mut last_stage = String::new();
+        let install = bin_kernel::download_and_install(inner.mgr.kernels(), pick, &mut |p| {
+            // 阶段变化进事件流（时间线）；字节进度走回调，不刷屏。
+            if p.stage != last_stage {
+                last_stage = p.stage.clone();
+                inner.record("info", "kernel", None, &name, &p.stage);
+            }
+            if let Some(cb) = progress {
+                cb(p);
+            }
+        })
+        .map_err(IpcError::from)?;
         // 下载后立刻探测能力指纹，与本地导入同语义。
         let _ = inner.mgr.kernels().probe(&v);
         let manifest = inner.mgr.kernels().install(&v).map_err(IpcError::from)?;
@@ -623,7 +643,71 @@ impl Backend {
             &name,
             format!("已安装 · {label}"),
         );
-        Ok(kernel_view(inner.mgr.paths(), &manifest.manifest))
+        let usage = kernel_usage_map(&inner.mgr.list().map_err(IpcError::from)?);
+        Ok(kernel_view(
+            inner.mgr.paths(),
+            &manifest.manifest,
+            usage.get(manifest.manifest.version.as_str()).cloned().unwrap_or_default(),
+            manifest.manifest.version.as_str()
+                == inner.mgr.store().global().map_err(IpcError::from)?.default_kernel_version,
+        ))
+    }
+
+    /// 设为全局默认内核。新建实例继承它；已存在的实例各自记着自己的版本，不受影响。
+    pub fn set_default_kernel(&self, version: &str) -> Result<SystemView, IpcError> {
+        {
+            let inner = self.lock();
+            let v = KernelVersion::parse(version).map_err(IpcError::from)?;
+            if !inner.mgr.kernels().is_installed(&v) {
+                return Err(IpcError::fault(FaultCode::KernelMissing)
+                    .with_detail(format!("kernel {v} is not installed")));
+            }
+            let mut global = inner.mgr.store().global().map_err(IpcError::from)?;
+            if global.default_kernel_version != v.as_str() {
+                global.default_kernel_version = v.as_str().to_string();
+                inner.mgr.store().save_global(&global).map_err(IpcError::from)?;
+                inner.record("info", "kernel", None, "默认内核", format!("已设为 {v}"));
+            }
+        }
+        // 锁已释放再取 SystemView，避免重入死锁。
+        self.system_info()
+    }
+
+    /// 卸载内核，返回刷新后的列表。
+    ///
+    /// 三道守卫，逐条说清楚为什么不行，别让用户猜：
+    /// bundled（随包发布）→ 默认内核（先换默认）→ 实例占用（先改实例或删实例，
+    /// 运行中的实例还占着文件句柄，必须先停）。
+    pub fn uninstall_kernel(&self, version: &str) -> Result<Vec<KernelView>, IpcError> {
+        let inner = self.lock();
+        let v = KernelVersion::parse(version).map_err(IpcError::from)?;
+        let global = inner.mgr.store().global().map_err(IpcError::from)?;
+        if global.default_kernel_version == v.as_str() {
+            return Err(IpcError::fault(FaultCode::ConfigInvalid).with_detail(format!(
+                "内核 {v} 是全局默认内核，先把默认切到其它版本再卸载"
+            )));
+        }
+        let instances = inner.mgr.list().map_err(IpcError::from)?;
+        let users: Vec<&bin_config::InstanceConfig> = instances
+            .iter()
+            .filter(|i| i.kernel_version == v.as_str())
+            .collect();
+        if !users.is_empty() {
+            let names: Vec<String> = users.iter().map(|i| i.name.clone()).collect();
+            let running: Vec<String> = users
+                .iter()
+                .filter(|i| inner.mgr.is_running(&i.id))
+                .map(|i| i.name.clone())
+                .collect();
+            let mut detail = format!("被实例占用：{}", names.join("、"));
+            if !running.is_empty() {
+                detail.push_str(&format!("；其中正在运行：{}（先停止或重启到其它内核）", running.join("、")));
+            }
+            return Err(IpcError::fault(FaultCode::ConfigInvalid).with_detail(detail));
+        }
+        inner.mgr.kernels().uninstall(&v).map_err(IpcError::from)?;
+        inner.record("info", "kernel", None, "卸载内核", format!("已卸载 {v}"));
+        list_kernels_locked(&inner)
     }
 
     // -- 观测 ---------------------------------------------------------------
@@ -1519,7 +1603,12 @@ fn network_input_error(e: bin_config::ConfigError) -> IpcError {
     }
 }
 
-fn kernel_view(paths: &BinPaths, m: &bin_kernel::KernelManifest) -> KernelView {
+fn kernel_view(
+    paths: &BinPaths,
+    m: &bin_kernel::KernelManifest,
+    used_by: Vec<String>,
+    is_default: bool,
+) -> KernelView {
     let dir = paths.kernel_dir(&m.dir_name());
     KernelView {
         version: m.version.as_str().to_string(),
@@ -1541,7 +1630,37 @@ fn kernel_view(paths: &BinPaths, m: &bin_kernel::KernelManifest) -> KernelView {
             .join(bin_kernel::cli_file_name())
             .display()
             .to_string(),
+        used_by,
+        is_default,
     }
+}
+
+/// 内核版本 → 使用它的实例名清单。
+///
+/// 实例配置的 `kernel_version` 永远非空（校验拒绝空串，新建时拷贝当时的默认值），
+/// 直接按字面匹配——这里看到的就是「重启后实际会用哪个」。
+fn kernel_usage_map(instances: &[bin_config::InstanceConfig]) -> BTreeMap<String, Vec<String>> {
+    let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for inst in instances {
+        map.entry(inst.kernel_version.clone()).or_default().push(inst.name.clone());
+    }
+    map
+}
+
+/// 锁内重建内核视图列表（`list_kernels` / 卸载后的刷新共用）。
+fn list_kernels_locked(inner: &Inner) -> Result<Vec<KernelView>, IpcError> {
+    let list = inner.mgr.kernels().list().map_err(IpcError::from)?;
+    let global = inner.mgr.store().global().map_err(IpcError::from)?;
+    let instances = inner.mgr.list().map_err(IpcError::from)?;
+    let usage = kernel_usage_map(&instances);
+    Ok(list
+        .iter()
+        .map(|m| {
+            let used_by = usage.get(m.version.as_str()).cloned().unwrap_or_default();
+            let is_default = m.version.as_str() == global.default_kernel_version;
+            kernel_view(inner.mgr.paths(), m, used_by, is_default)
+        })
+        .collect())
 }
 
 fn issue_of(f: FaultCode) -> PreflightIssue {

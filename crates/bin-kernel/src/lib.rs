@@ -8,7 +8,9 @@ pub mod store;
 pub mod version;
 
 pub use capability::Capabilities;
-pub use download::{download_and_install, fetch_catalog, parse_catalog, RemoteKernel};
+pub use download::{
+    download_and_install, fetch_catalog, parse_catalog, KernelProgress, RemoteKernel,
+};
 pub use error::{KernelError, Result};
 pub use manifest::{
     current_arch, current_os, dir_name_for, FileDigests, KernelManifest, Origin, MANIFEST_FILE,

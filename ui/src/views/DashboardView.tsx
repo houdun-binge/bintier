@@ -55,6 +55,9 @@ interface Props {
   data: ReturnType<typeof useDashboard>;
   system: SystemView | null;
   busyId: string | null;
+  /** 筛选受控：顶栏健康灯要点名「需处理」，所以归 App 管。 */
+  filter: Filter;
+  onFilterChange: (f: Filter) => void;
   onOpen: (id: string) => void;
   onStart: (id: string) => void;
   onStop: (id: string) => void;
@@ -204,6 +207,8 @@ export function DashboardView({
   data,
   system,
   busyId,
+  filter,
+  onFilterChange,
   onOpen,
   onStart,
   onStop,
@@ -214,7 +219,7 @@ export function DashboardView({
   onRestartElevated,
 }: Props) {
   const { view, history, series, error } = data;
-  const [filter, setFilter] = useState<Filter>('all');
+  const setFilter = onFilterChange;
   const [eventsOpen, setEventsOpen] = useState(false);
   /** 网络筛选：`all` 或 NetworkView.key。 */
   const [scope, setScope] = useState('all');
@@ -364,17 +369,16 @@ export function DashboardView({
                 value: String(t.online),
                 suffix: t.unknown > 0 ? `· ${t.unknown} 未知` : undefined,
                 tone: t.online > 0 ? 'accent' : 'default',
-                foot: t.online > 0 ? `${t.p2p} 直连 · ${t.relay} 中转` : '暂无远端节点',
-                hint: '所有运行实例的远端节点之和（不含本机）',
-              },
-              {
-                key: 'p2p',
-                label: '直连 / 中转',
-                value: String(t.p2p),
-                suffix: `/ ${t.relay}`,
-                tone: t.p2p > 0 ? 'p2p' : 'default',
-                foot: directRate == null ? '无链路' : `${directRate}% 直连率`,
-                hint: '直连与经中继的节点数；relay 越多延迟越高',
+                foot:
+                  t.online > 0 ? (
+                    <span>
+                      {t.p2p} 直连 · {t.relay} 中转
+                      {directRate != null ? ` · ${directRate}% 直连率` : ''}
+                    </span>
+                  ) : (
+                    '暂无远端节点'
+                  ),
+                hint: '所有运行实例的远端节点之和（不含本机）；中转越多延迟通常越高',
               },
               {
                 key: 'rate',

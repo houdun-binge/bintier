@@ -319,6 +319,10 @@ export interface KernelView {
   limits: string[];
   core_path: string;
   cli_path: string;
+  /** 使用该内核的实例名（内核中心的占用提示与卸载守卫）。 */
+  used_by?: string[];
+  /** 是否为全局默认内核（新建实例继承）。 */
+  is_default?: boolean;
 }
 
 export interface PreflightIssue {
@@ -577,6 +581,18 @@ export type AppEvent =
   | { kind: 'topology'; id: string; diff: TopologyDiff }
   | { kind: 'metrics'; sample: MetricsSample }
   | { kind: 'fault'; id: string; error: IpcError };
+
+/** 内核下载进度（`bintier://kernel-progress` 事件负载）。 */
+export interface KernelProgress {
+  /** 阶段文案：「下载中…」/「解压中…」/「导入中…」。 */
+  stage: string;
+  /** 已下载字节数（总体积未知时为 0，用 percent 画条）。 */
+  downloaded: number;
+  /** 总字节数；未知（目录走 Atom 兜底）为 0。 */
+  total: number;
+  /** 百分比 0–100。总体积未知时 UI 靠它画条。 */
+  percent: number;
+}
 
 export interface IpcError {
   code: string;

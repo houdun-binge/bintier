@@ -8,14 +8,15 @@
 //! - 参数用 camelCase（Tauri 2 默认把 JS 的 `instanceId` 映射到 `instance_id`）；
 //! - 不在这里 `spawn` 子进程、不在这里读磁盘。
 
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 use bin_config::ListenersSection;
 use bin_ipc::{
     AddServerInput, CreateInstanceInput, DashboardView, DownloadKernelInput, ImportKernelInput,
-    InstanceView, IpcError, KernelView, LogTail, MetricsView, NetworkView, NodeView,
-    PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, ServerView, SystemView,
-    TopologyView, UpdateInstanceInput, UpdateServerInput, UpsertNetworkInput, VerifyView,
+    InstanceView, IpcError, KernelProgress, KernelView, LogTail, MetricsView, NetworkView,
+    NodeView, PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, ServerView,
+    SystemView, TopologyView, UpdateInstanceInput, UpdateServerInput, UpsertNetworkInput,
+    VerifyView,
 };
 
 use crate::AppState;
@@ -202,17 +203,36 @@ pub fn verify_kernel(state: State<'_, AppState>, version: String) -> Result<Veri
     state.backend.verify_kernel(&version)
 }
 
+/// 设为全局默认内核（新建实例继承）。返回刷新后的系统视图。
+#[tauri::command]
+pub fn set_default_kernel(state: State<'_, AppState>, version: String) -> Result<SystemView, IpcError> {
+    state.backend.set_default_kernel(&version)
+}
+
+/// 卸载内核（bundled / 默认 / 被占用时拒绝），返回刷新后的内核列表。
+#[tauri::command]
+pub fn uninstall_kernel(state: State<'_, AppState>, version: String) -> Result<Vec<KernelView>, IpcError> {
+    state.backend.uninstall_kernel(&version)
+}
+
 #[tauri::command]
 pub fn list_remote_kernels(state: State<'_, AppState>) -> Result<Vec<RemoteKernelView>, IpcError> {
     state.backend.list_remote_kernels()
 }
 
+/// 内核下载进度事件：阶段 + 字节数。前端内核中心订阅后画进度条。
+pub const KERNEL_PROGRESS_EVENT: &str = "bintier://kernel-progress";
+
 #[tauri::command]
 pub fn download_kernel(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     input: DownloadKernelInput,
 ) -> Result<KernelView, IpcError> {
-    state.backend.download_kernel(input)
+    let sink = move |p: KernelProgress| {
+        let _ = app.emit(KERNEL_PROGRESS_EVENT, &p);
+    };
+    state.backend.download_kernel(input, Some(&sink))
 }
 
 // -- 观测 -------------------------------------------------------------------

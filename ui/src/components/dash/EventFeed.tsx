@@ -30,6 +30,9 @@ export function EventFeed({ entries, orphans, onOpen, onPurged, open, onToggle }
   const latest = entries[0];
   const [purging, setPurging] = useState(false);
   const [purgeError, setPurgeError] = useState<string | null>(null);
+  // 收起时故障不能只靠「最新一条恰好是故障」被看见：最新一条可能是恢复事件，
+  // 但今天早些时候的故障仍在列表里。右侧常驻计数，有故障就藏不住。
+  const faultCount = entries.filter((e) => e.level === 'error').length;
 
   /**
    * 只清「主语已经不在了」的事件，不提供一键清空。
@@ -67,6 +70,11 @@ export function EventFeed({ entries, orphans, onOpen, onPurged, open, onToggle }
           )}
         </button>
         <div className="flex-1" />
+        {faultCount > 0 && (
+          <span className="ticker-fault" title={`${faultCount} 条故障事件，点击展开查看`}>
+            ⚠ {faultCount} 故障
+          </span>
+        )}
         {orphans > 0 && <span className="dim small">含 {orphans} 条失效</span>}
         <button className="ghost small" onClick={onToggle}>
           全部 {entries.length} 条

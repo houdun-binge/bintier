@@ -15,6 +15,8 @@ pub mod events;
 pub mod tail;
 
 pub use backend::{default_listeners, human_rate, Backend};
+/// 内核下载进度负载（下载命令的进度事件 payload）。
+pub use bin_kernel::KernelProgress;
 pub use collector::{
     Collector, CollectorStats, EventSink, FnSink, Merger, StatsSnapshot, DEFAULT_MERGE_WINDOW,
     DEFAULT_TICK,
