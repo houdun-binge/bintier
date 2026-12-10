@@ -12,6 +12,8 @@ pub const INSTANCE_FILE: &str = "instance.bin.toml";
 pub const CORE_FILE: &str = "core.toml";
 /// 网络档案：单文件存全部网络（网络名不能当路径分量，见 [`BinPaths::safe_id`]）。
 pub const NETWORKS_FILE: &str = "networks.bin.toml";
+/// 服务器节点档案：单文件存全部对端地址簿（理由同网络档案）。
+pub const SERVERS_FILE: &str = "servers.bin.toml";
 
 #[derive(Debug, Clone)]
 pub struct BinPaths {
@@ -48,6 +50,11 @@ impl BinPaths {
     /// 撞上 `safe_id` 的限制，又要处理大小写不敏感文件系统的合并问题。单文件更省事。
     pub fn networks_file(&self) -> PathBuf {
         self.base.join(NETWORKS_FILE)
+    }
+
+    /// 服务器节点档案文件。
+    pub fn servers_file(&self) -> PathBuf {
+        self.base.join(SERVERS_FILE)
     }
 
     /// 实例目录：`instances/<id>/`。
@@ -152,6 +159,7 @@ mod tests {
         assert!(p.core_toml("abc").ends_with("instances/abc/core.toml"));
         assert!(p.ports_file().ends_with("runtime/ports.json"));
         assert!(p.networks_file().ends_with("networks.bin.toml"));
+        assert!(p.servers_file().ends_with("servers.bin.toml"));
     }
 
     #[test]

@@ -7,6 +7,7 @@
 //    这条路径只是为了能在没有 MSVC 的机器上把界面看出来，不模拟任何内核行为。
 
 import type {
+  AddServerInput,
   AppEvent,
   CreateInstanceInput,
   DashboardView,
@@ -23,9 +24,11 @@ import type {
   PurgeEventsView,
   RemoteKernelView,
   RouteInfo,
+  ServerView,
   SystemView,
   TopologyView,
   UpdateInstanceInput,
+  UpdateServerInput,
   UpsertNetworkInput,
   VerifyView,
 } from './types';
@@ -85,6 +88,15 @@ export const api = {
   /** 写网络档案（备注/网段），返回刷新后的整张网络列表。 */
   upsertNetwork: (input: UpsertNetworkInput) =>
     call<NetworkView[]>('upsert_network', { input }),
+  /** 全部服务器节点（对端地址簿）。 */
+  listServers: () => call<ServerView[]>('list_servers'),
+  /** 新增服务器节点，返回刷新后的整张列表。 */
+  addServer: (input: AddServerInput) => call<ServerView[]>('add_server', { input }),
+  /** 按 id 更新服务器节点，返回刷新后的整张列表。 */
+  updateServer: (serverId: string, input: UpdateServerInput) =>
+    call<ServerView[]>('update_server', { serverId, input }),
+  /** 按 id 删除服务器节点，返回刷新后的整张列表。 */
+  removeServer: (serverId: string) => call<ServerView[]>('remove_server', { serverId }),
   /** 清掉指向已删除实例的事件；活实例的历史不动。 */
   purgeEvents: () => call<PurgeEventsView>('purge_events'),
   listInstances: () => call<InstanceView[]>('list_instances'),

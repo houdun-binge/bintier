@@ -12,10 +12,10 @@ use tauri::{Manager, State};
 
 use bin_config::ListenersSection;
 use bin_ipc::{
-    CreateInstanceInput, DashboardView, DownloadKernelInput, ImportKernelInput, InstanceView,
-    IpcError, KernelView, LogTail, MetricsView, NetworkView, NodeView, PreflightReport,
-    PurgeEventsView, RemoteKernelView, RoutesView, SystemView, TopologyView, UpdateInstanceInput,
-    UpsertNetworkInput, VerifyView,
+    AddServerInput, CreateInstanceInput, DashboardView, DownloadKernelInput, ImportKernelInput,
+    InstanceView, IpcError, KernelView, LogTail, MetricsView, NetworkView, NodeView,
+    PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, ServerView, SystemView,
+    TopologyView, UpdateInstanceInput, UpdateServerInput, UpsertNetworkInput, VerifyView,
 };
 
 use crate::AppState;
@@ -81,6 +81,40 @@ pub fn upsert_network(
     input: UpsertNetworkInput,
 ) -> Result<Vec<NetworkView>, IpcError> {
     state.backend.upsert_network(input)
+}
+
+/// 全部服务器节点（对端地址簿）。
+#[tauri::command]
+pub fn list_servers(state: State<'_, AppState>) -> Result<Vec<ServerView>, IpcError> {
+    state.backend.servers()
+}
+
+/// 新增服务器节点，返回刷新后的整张列表。
+#[tauri::command]
+pub fn add_server(
+    state: State<'_, AppState>,
+    input: AddServerInput,
+) -> Result<Vec<ServerView>, IpcError> {
+    state.backend.add_server(input)
+}
+
+/// 按 id 更新服务器节点，返回刷新后的整张列表。
+#[tauri::command]
+pub fn update_server(
+    state: State<'_, AppState>,
+    server_id: String,
+    input: UpdateServerInput,
+) -> Result<Vec<ServerView>, IpcError> {
+    state.backend.update_server(&server_id, input)
+}
+
+/// 按 id 删除服务器节点，返回刷新后的整张列表。
+#[tauri::command]
+pub fn remove_server(
+    state: State<'_, AppState>,
+    server_id: String,
+) -> Result<Vec<ServerView>, IpcError> {
+    state.backend.remove_server(&server_id)
 }
 
 #[tauri::command]

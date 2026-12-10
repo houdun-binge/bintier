@@ -7,6 +7,7 @@ import type {
   InstanceKind,
   InstanceView,
   KernelView,
+  ServerView,
   UpdateInstanceInput,
 } from '../types';
 import { defaultAdvanced } from '../types';
@@ -166,6 +167,8 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
   const [step, setStep] = useState(0);
   const [startAfter, setStartAfter] = useState(true);
   const [installedKernels, setInstalledKernels] = useState<KernelView[]>([]);
+  /** 服务器节点地址簿（顶栏「服务器」页维护），供 peers 下拉快选。 */
+  const [servers, setServers] = useState<ServerView[]>([]);
 
   // 核列表：编辑/新建都要选版本，静默失败即可（下拉退化成「默认」）。
   useEffect(() => {
@@ -177,6 +180,22 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
       })
       .catch(() => {
         if (alive) setInstalledKernels([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // 服务器地址簿：peers 下拉用，静默失败（退化成手填，和旧行为一致）。
+  useEffect(() => {
+    let alive = true;
+    void api
+      .listServers()
+      .then((list) => {
+        if (alive) setServers(list);
+      })
+      .catch(() => {
+        if (alive) setServers([]);
       });
     return () => {
       alive = false;
@@ -450,10 +469,34 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
         placeholder={'tcp://your-server.example:11010\ntcp://10.0.0.1:11010'}
         className="mono"
       />
+      {servers.length > 0 && (
+        <select
+          value=""
+          className="server-picker"
+          onChange={(e) => {
+            const picked = servers.find((s) => s.id === e.target.value);
+            if (!picked) return;
+            const lines = form.peers.split('\n').map((l) => l.trim()).filter(Boolean);
+            if (!lines.includes(picked.addr)) {
+              set('peers', [...lines, picked.addr].join('\n'));
+            }
+          }}
+        >
+          <option value="" disabled>
+            ＋ 从服务器列表插入（已保存 {servers.length} 个）
+          </option>
+          {servers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} · {s.addr}
+            </option>
+          ))}
+        </select>
+      )}
       <span className="dim small">
         {peersPreview.length > 0
           ? `将连接 ${peersPreview.length} 个服务器`
           : '填 EasyTier 服务器或中转节点，可留空'}
+        {servers.length === 0 && '；常用地址可在顶栏「服务器」里保存'}
       </span>
     </label>
   );

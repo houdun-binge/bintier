@@ -1,0 +1,16 @@
+feat: 新增服务器节点管理（对端地址簿）+ 实例创建/编辑快选
+
+新增顶栏「服务器」入口：维护常用的对端地址（公共节点 / 自建中继 /
+家里服务器），实例创建与编辑时从「连接服务器」下拉直接选用，免手敲地址。
+
+- bin-config：新增 server.rs（ServerProfile/ServerBook，servers.bin.toml 单文件
+  账本，id 主键、名字唯一）；store 层 add/update/delete 三操作 + 原子写 + 4 项测试
+- bin-ipc：list_servers / add_server / update_server / remove_server 四命令
+  （27→31），DTO 全量整表返回；地址形态校验（scheme://host[:port]）中文错误文案
+- 桌面壳：四条类型化薄壳命令注册 + 命令名测试同步
+- ui：ServerDialog 管理对话框（列表/添加/编辑/删除）；InstanceDialog peers 区
+  加「从服务器列表插入」快选下拉；types/api/mock 同步
+- docs/IPC-命令层.md：命令表 31 条 + 地址簿语义说明；README 命令数同步
+
+测试：bin-config 45 / bin-ipc 72 / workspace 228 全绿；桌面壳 2；tsc 通过；
+前端构建成功；mock UI 截图验证列表/添加闭环/向导快选渲染正常。
