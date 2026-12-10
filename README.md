@@ -147,4 +147,6 @@ cd ui && npx tsc --noEmit
 
 ## 许可
 
-未定。
+本项目代码以 [MIT](./LICENSE) 许可发布。
+
+分发包中捆绑的第三方组件（EasyTier 内核、Wintun、WinDivert 等）适用其各自的上游许可证，详见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
