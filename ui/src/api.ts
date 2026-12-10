@@ -35,10 +35,14 @@ import type {
 import { createMockBridge } from './mock';
 
 export const EVENT_CHANNEL = 'bintier://event';
+/** 点 X 后桌面壳发来的询问事件：前端据此弹「最小化 / 退出」对话框。 */
+export const CLOSE_ASK_EVENT = 'bintier://close-ask';
 
 export interface Bridge {
   call<T>(name: string, args?: Record<string, unknown>): Promise<T>;
   listen(handler: (event: AppEvent) => void): Promise<() => void>;
+  /** 订阅关窗询问事件。浏览器 mock 永远不会触发，返回空退订。 */
+  onCloseAsk(handler: () => void): Promise<() => void>;
   /** `true` 表示正在跑 mock（界面右上角会显示 DEMO 角标）。 */
   readonly demo: boolean;
 }
@@ -59,6 +63,10 @@ async function makeTauriBridge(): Promise<Bridge> {
     call: <T,>(name: string, args?: Record<string, unknown>) => invoke<T>(name, args),
     listen: async (handler) => {
       const un = await listen<AppEvent>(EVENT_CHANNEL, (e) => handler(e.payload));
+      return un;
+    },
+    onCloseAsk: async (handler) => {
+      const un = await listen<null>(CLOSE_ASK_EVENT, () => handler());
       return un;
     },
   };
@@ -124,8 +132,12 @@ export const api = {
   downloadKernel: (input: DownloadKernelInput) => call<KernelView>('download_kernel', { input }),
   /** 以管理员重启（UAC）。成功后当前进程会自行退出。 */
   restartElevated: () => call<null>('restart_elevated'),
-  /** 退出程序（与托盘菜单「退出」同一条路径）。 */
+  /** 退出程序（与托盘菜单「退出」同一条路径：先停实例再退）。 */
   quitApp: () => call<null>('quit_app'),
+  /** 关窗询问框：最小化到托盘（实例照跑）。 */
+  hideMainWindow: () => call<null>('hide_main_window'),
+  /** 关窗询问框：退出并关闭所有实例（优雅停止后退出）。 */
+  quitAndStopAll: () => call<null>('quit_and_stop_all'),
 };
 
 async function call<T>(name: string, args?: Record<string, unknown>): Promise<T> {

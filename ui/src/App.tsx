@@ -62,6 +62,8 @@ export default function App() {
   const [kernelOpen, setKernelOpen] = useState(false);
   /** 服务器节点管理（对端地址簿）。 */
   const [serverOpen, setServerOpen] = useState(false);
+  /** 点 X 后的关窗询问框：最小化到托盘 or 退出并关闭所有实例。 */
+  const [closeAsk, setCloseAsk] = useState(false);
 
   // 事件回调里需要「当前选中的实例」，但不能把 selectedId 塞进 effect 依赖，
   // 否则每次切换实例都会重新订阅一次监听。
@@ -95,6 +97,26 @@ export default function App() {
     },
     [restartElevated],
   );
+
+  // -- 关窗询问框的两个出口 ---------------------------------------------------
+  const minimizeToTray = useCallback(async () => {
+    setCloseAsk(false);
+    try {
+      await api.hideMainWindow();
+    } catch (e) {
+      showError(e);
+    }
+  }, [showError]);
+
+  const quitAndStopAll = useCallback(async () => {
+    setCloseAsk(false);
+    try {
+      // 后端会先逐个优雅停止实例再退出；成功即进程消亡，无需后续处理。
+      await api.quitAndStopAll();
+    } catch (e) {
+      showError(e);
+    }
+  }, [showError]);
 
   // -- 初次加载 -------------------------------------------------------------
   useEffect(() => {
@@ -177,6 +199,34 @@ export default function App() {
       un?.();
     };
   }, []);
+
+  // -- 关窗询问：桌面壳拦下点 X 后发事件过来，这里弹三选框 -------------------
+  // Enter = 最小化（最高频选择），Esc = 取消（留在当前界面）。
+  useEffect(() => {
+    let un: (() => void) | undefined;
+    let alive = true;
+
+    (async () => {
+      const bridge = await getBridge();
+      if (!alive) return;
+      un = await bridge.onCloseAsk(() => setCloseAsk(true));
+    })();
+
+    return () => {
+      alive = false;
+      un?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!closeAsk) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCloseAsk(false);
+      if (e.key === 'Enter') void minimizeToTray();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [closeAsk, minimizeToTray]);
 
   // -- 非运行态：立刻清掉连接期遥测，避免停止后还显示旧吞吐/旧拓扑 ----------
   // 后端 stop 已 remove metrics ring，这里同步 UI；否则截图里会出现
@@ -624,6 +674,29 @@ export default function App() {
         />
       )}
       {serverOpen && <ServerDialog onClose={() => setServerOpen(false)} />}
+      {closeAsk && (
+        <div className="modal-backdrop" onClick={() => setCloseAsk(false)}>
+          <div className="modal close-ask" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2>关闭 BinTier</h2>
+            </div>
+            <div className="modal-body">
+              <p className="modal-sub">
+                实例在窗口关闭后仍会在后台运行，托盘图标保持常驻。
+              </p>
+            </div>
+            <div className="modal-foot close-ask-foot">
+              <button onClick={() => setCloseAsk(false)}>取消</button>
+              <button className="danger" onClick={() => void quitAndStopAll()}>
+                退出并关闭所有实例
+              </button>
+              <button className="primary" onClick={() => void minimizeToTray()}>
+                最小化到托盘
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

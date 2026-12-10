@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
 use crate::AppState;
 
@@ -25,6 +25,11 @@ const TRAY_ID: &str = "main";
 const TIP_IDLE: &str = "BinTier · EasyTier 组网管理";
 const TIP_HIDDEN: &str = "BinTier · 仍在后台运行，右键可退出";
 const REFRESH_INTERVAL: Duration = Duration::from_secs(2);
+
+/// 点 X 后不是直接藏窗口，而是交给前端弹「最小化 / 退出」询问框，
+/// 这个事件就是通知。决定权在前端：选最小化回 `hide_main_window`，
+/// 选退出回 `quit_and_stop_all`（都在 commands.rs）。
+pub const CLOSE_ASK_EVENT: &str = "bintier://close-ask";
 
 /// 「真的要退出」标志。
 ///
@@ -178,10 +183,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             match id {
                 "show" => reveal(app),
                 "quit" => {
-                    if let Some(f) = app.try_state::<QuitFlag>() {
-                        f.set();
-                    }
-                    app.exit(0);
+                    quit_stopping_all(app);
                 }
                 _ => {
                     if let Some((action, instance_id)) = parse_menu_id(id) {
@@ -232,31 +234,73 @@ pub fn reveal(app: &AppHandle) {
     }
 }
 
-/// 拦截关闭：不是真退出就只隐藏。
+/// 只把主窗藏起来、更新托盘提示，不动实例。关窗询问框选「最小化」走这里。
+pub fn hide_to_tray(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+    if let Some(tray) = app.tray_by_id(&tray_id()) {
+        let _ = tray.set_tooltip(Some(TIP_HIDDEN));
+    }
+}
+
+/// 优雅退出：先逐个停掉运行中的实例，再退出进程。
+///
+/// Job Object（KILL_ON_JOB_CLOSE）兜底也能收走内核，但那是硬杀——内核没机会
+/// 删 TUN 适配器、刷日志缓冲。逐个 `stop_instance` 给内核留收尾时间；
+/// 停实例可能各要几百毫秒，所以放后台线程，不阻塞菜单/命令回调。
+pub fn quit_stopping_all(app: &AppHandle) {
+    let backend = app.try_state::<AppState>().map(|s| Arc::clone(&s.backend));
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Some(backend) = backend {
+            match backend.list_instances() {
+                Ok(instances) => {
+                    for inst in instances {
+                        if inst.running.is_some() {
+                            if let Err(e) = backend.stop_instance(&inst.id) {
+                                eprintln!("退出前停止实例 {} 失败：{e}", inst.name);
+                            }
+                        }
+                    }
+                }
+                Err(e) => eprintln!("退出前列举实例失败：{e}（内核交给 Job Object 兜底）"),
+            }
+        }
+        if let Some(f) = app.try_state::<QuitFlag>() {
+            f.set();
+        }
+        app.exit(0);
+    });
+}
+
+/// 拦截关闭：交给前端询问「最小化到托盘还是退出」。
+///
+/// 事件发出去就不管了：选了什么由前端回对应的命令。极端情况下前端没起来
+/// （刚双击图标立刻点 X），事件没人接、窗口保持打开——再点一次 X 即可，
+/// 比起在 Rust 里造一套 UI 或盲藏窗口（用户以为退出了其实没有）都更可控。
 pub fn hook_close(app: &AppHandle) {
+    if app.get_webview_window("main").is_none() {
+        eprintln!("托盘：找不到 main 窗口，关闭到托盘不生效");
+        return;
+    }
+    let handle = app.clone();
     let Some(win) = app.get_webview_window("main") else {
         eprintln!("托盘：找不到 main 窗口，关闭到托盘不生效");
         return;
     };
-    let handle = app.clone();
-    // Tauri 2 的 on_window_event 只把事件传进来，窗口句柄得自己捕获一份。
-    let win_for_hide = win.clone();
     win.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
             let quitting = handle
                 .try_state::<QuitFlag>()
                 .map(|f| f.is_set())
                 .unwrap_or(false);
-            // 托盘点了「退出」：放行，让窗口正常销毁。
+            // 托盘点了「退出」或退出命令已置标志：放行，让窗口正常销毁。
             if quitting {
                 return;
             }
             api.prevent_close();
-            let _ = win_for_hide.hide();
-            // 窗口没了就只剩托盘这一处入口，悬停时把话说清楚。
-            if let Some(tray) = handle.tray_by_id(&tray_id()) {
-                let _ = tray.set_tooltip(Some(TIP_HIDDEN));
-            }
+            let _ = handle.emit(CLOSE_ASK_EVENT, ());
         }
     });
 }

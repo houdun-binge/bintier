@@ -687,7 +687,10 @@ export function createMockBridge() {
       }
 
       case 'restart_elevated':
-        // 浏览器 DEMO 无 UAC：假装成功并标记已提权。
+      // 浏览器 DEMO 无 UAC：假装成功并标记已提权。
+      case 'hide_main_window':
+      case 'quit_and_stop_all':
+        // 浏览器没有托盘/关窗流程，这两个命令只会在误调用时到达，安全返回。
         return null as unknown as T;
 
       default:
@@ -708,6 +711,9 @@ export function createMockBridge() {
           timer = undefined;
         }
       };
+    },
+    onCloseAsk: async () => () => {
+      /* 浏览器没有关窗流程，事件永远不会发。 */
     },
   };
 }
