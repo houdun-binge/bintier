@@ -26,9 +26,10 @@ use bin_state::{
 
 use crate::dto::{
     CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals, DashboardView,
-    ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NetworkView,
-    NodeView, PreflightIssue, PreflightReport, PurgeEventsView, RoutesView, RunningView, SystemView,
-    TimelineEntry, TopologyView, UpdateInstanceInput, UpsertNetworkInput, VerifyView,
+    DownloadKernelInput, ImportKernelInput, InstanceView, KernelView, LogTail, MetricsSample,
+    MetricsView, NetworkView, NodeView, PreflightIssue, PreflightReport, PurgeEventsView,
+    RemoteKernelView, RoutesView, RunningView, SystemView, TimelineEntry, TopologyView,
+    UpdateInstanceInput, UpsertNetworkInput, VerifyView,
 };
 use crate::error::{code, IpcError};
 use crate::events::AppEvent;
@@ -538,6 +539,68 @@ impl Backend {
             expected_cli: r.expected_cli,
             actual_cli: r.actual_cli,
         })
+    }
+
+    /// 列出官方 releases 上可下载的内核（含本机已装标记）。
+    pub fn list_remote_kernels(&self) -> Result<Vec<RemoteKernelView>, IpcError> {
+        let inner = self.lock();
+        let remote = bin_kernel::fetch_catalog().map_err(IpcError::from)?;
+        let store = inner.mgr.kernels();
+        Ok(remote
+            .iter()
+            .map(|r| RemoteKernelView {
+                version: r.version.as_str().to_string(),
+                channel: match r.channel {
+                    KernelChannel::Stable => "stable".to_string(),
+                    KernelChannel::Prerelease => "prerelease".to_string(),
+                },
+                tag: r.tag.clone(),
+                published_at: r.published_at.clone(),
+                asset_name: r.asset_name.clone(),
+                asset_size: r.asset_size,
+                download_url: r.download_url.clone(),
+                html_url: r.html_url.clone(),
+                installed: store.is_installed(&r.version),
+            })
+            .collect())
+    }
+
+    /// 下载并安装指定版本。已装则覆盖重装（下载是明确用户意图）。
+    pub fn download_kernel(&self, input: DownloadKernelInput) -> Result<KernelView, IpcError> {
+        let inner = self.lock();
+        let v = KernelVersion::parse(&input.version).map_err(IpcError::from)?;
+        let remote = bin_kernel::fetch_catalog().map_err(IpcError::from)?;
+        let pick = remote
+            .iter()
+            .find(|r| r.version == v)
+            .ok_or_else(|| {
+                IpcError::fault(FaultCode::KernelMissing).with_detail(format!(
+                    "version {v} not found in upstream releases catalog"
+                ))
+            })?;
+        let name = format!("下载内核 {}", v);
+        inner.record("info", "kernel", None, &name, "开始下载");
+        let install =
+            bin_kernel::download_and_install(inner.mgr.kernels(), pick, &mut |_stage| {
+                // 进度只进事件流（UI 圈 + 最终列表刷新就够）；不另开 progress 通道。
+            })
+            .map_err(IpcError::from)?;
+        // 下载后立刻探测能力指纹，与本地导入同语义。
+        let _ = inner.mgr.kernels().probe(&v);
+        let manifest = inner.mgr.kernels().install(&v).map_err(IpcError::from)?;
+        let _ = install;
+        let label = match pick.channel {
+            KernelChannel::Stable => "stable",
+            KernelChannel::Prerelease => "prerelease",
+        };
+        inner.record(
+            "info",
+            "kernel",
+            None,
+            &name,
+            format!("已安装 · {label}"),
+        );
+        Ok(kernel_view(inner.mgr.paths(), &manifest.manifest))
     }
 
     // -- 观测 ---------------------------------------------------------------
@@ -1678,7 +1741,7 @@ mod tests {
         let s = b.system_info().unwrap();
         assert_eq!(s.default_kernel_version, "2.6.4");
         assert_eq!(s.recommended_kernel_version.as_deref(), Some("2.7.1"));
-        assert!(!s.kernel_download_enabled);
+        assert!(s.kernel_download_enabled, "v1.0 起在线下载默认开");
         assert_eq!(s.instance_count, 0);
 
         let _ = std::fs::remove_dir_all(base);

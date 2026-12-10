@@ -1268,6 +1268,26 @@ button.power:hover:not(:disabled) {
   color: var(--text-dim);
 }
 
+/* 小标题 + 右侧操作（如「刷新列表」） */
+.modal-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.modal-sub-row .modal-sub {
+  margin: 0;
+}
+
+/* section 内的独立动作行，不进 modal-foot */
+.modal-foot-inline {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .modal-foot {
   display: flex;
   justify-content: flex-end;

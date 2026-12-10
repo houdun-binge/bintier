@@ -163,6 +163,7 @@ impl From<KernelError> for IpcError {
                 FaultCode::KernelChecksumMismatch
             }
             KernelError::Probe { .. } => FaultCode::KernelProbeFailed,
+            KernelError::Download { .. } => FaultCode::KernelDownloadFailed,
             _ => FaultCode::KernelUnsupported,
         };
         IpcError::fault(fault).with_detail(e.to_string())

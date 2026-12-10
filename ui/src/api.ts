@@ -10,6 +10,7 @@ import type {
   AppEvent,
   CreateInstanceInput,
   DashboardView,
+  DownloadKernelInput,
   ImportKernelInput,
   InstanceView,
   KernelView,
@@ -20,6 +21,7 @@ import type {
   NodeInfo,
   PreflightReport,
   PurgeEventsView,
+  RemoteKernelView,
   RouteInfo,
   SystemView,
   TopologyView,
@@ -104,6 +106,10 @@ export const api = {
   importKernel: (input: ImportKernelInput) => call<KernelView>('import_kernel', { input }),
   verifyKernel: (version: string) => call<VerifyView>('verify_kernel', { version }),
   probeKernel: (version: string) => call<KernelView>('probe_kernel', { version }),
+  /** 方 releases 可下载列表。会走网络，失败抛 `IpcError`。 */
+  remoteKernels: () => call<RemoteKernelView[]>('list_remote_kernels'),
+  /** 下载并安装指定版本（已装则覆盖重装）。 */
+  downloadKernel: (input: DownloadKernelInput) => call<KernelView>('download_kernel', { input }),
   /** 以管理员重启（UAC）。成功后当前进程会自行退出。 */
   restartElevated: () => call<null>('restart_elevated'),
   /** 退出程序（与托盘菜单「退出」同一条路径）。 */

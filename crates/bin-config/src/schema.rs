@@ -75,7 +75,7 @@ pub struct GlobalConfig {
     pub recommended_kernel_version: Option<String>,
     pub channel: KernelChannel,
 
-    /// MVP 阶段固定 `false`：不联网下载内核。
+    /// 在线下载内核。v1.0 起正式支持（curl + 系统代理探测），默认开。
     pub kernel_download_enabled: bool,
 
     pub locale: String,
@@ -92,7 +92,7 @@ impl Default for GlobalConfig {
             default_kernel_version: default_kernel_version(),
             recommended_kernel_version: Some(RECOMMENDED_KERNEL_VERSION.to_string()),
             channel: KernelChannel::Stable,
-            kernel_download_enabled: false,
+            kernel_download_enabled: true,
             locale: default_locale(),
             theme: default_theme(),
             tray_enabled: default_true(),

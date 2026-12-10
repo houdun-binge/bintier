@@ -12,9 +12,10 @@ use tauri::{Manager, State};
 
 use bin_config::ListenersSection;
 use bin_ipc::{
-    CreateInstanceInput, DashboardView, ImportKernelInput, InstanceView, IpcError, KernelView,
-    LogTail, MetricsView, NetworkView, NodeView, PreflightReport, PurgeEventsView, RoutesView,
-    SystemView, TopologyView, UpdateInstanceInput, UpsertNetworkInput, VerifyView,
+    CreateInstanceInput, DashboardView, DownloadKernelInput, ImportKernelInput, InstanceView,
+    IpcError, KernelView, LogTail, MetricsView, NetworkView, NodeView, PreflightReport,
+    PurgeEventsView, RemoteKernelView, RoutesView, SystemView, TopologyView, UpdateInstanceInput,
+    UpsertNetworkInput, VerifyView,
 };
 
 use crate::AppState;
@@ -165,6 +166,19 @@ pub fn import_kernel(
 #[tauri::command]
 pub fn verify_kernel(state: State<'_, AppState>, version: String) -> Result<VerifyView, IpcError> {
     state.backend.verify_kernel(&version)
+}
+
+#[tauri::command]
+pub fn list_remote_kernels(state: State<'_, AppState>) -> Result<Vec<RemoteKernelView>, IpcError> {
+    state.backend.list_remote_kernels()
+}
+
+#[tauri::command]
+pub fn download_kernel(
+    state: State<'_, AppState>,
+    input: DownloadKernelInput,
+) -> Result<KernelView, IpcError> {
+    state.backend.download_kernel(input)
 }
 
 // -- 观测 -------------------------------------------------------------------

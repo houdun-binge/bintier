@@ -17,6 +17,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::backend::Backend;
+use crate::dto::DownloadKernelInput;
 use crate::dto::ImportKernelInput;
 use crate::dto::UpdateInstanceInput;
 use crate::error::IpcError;
@@ -46,6 +47,8 @@ pub const COMMANDS: &[&str] = &[
     "probe_kernel",
     "import_kernel",
     "verify_kernel",
+    "list_remote_kernels",
+    "download_kernel",
     "instance_metrics",
     "instance_topology",
     "instance_node",
@@ -97,6 +100,11 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
             out(backend.import_kernel(input)?)
         }
         "verify_kernel" => out(backend.verify_kernel(&req_str(&args, "version")?)?),
+        "list_remote_kernels" => out(backend.list_remote_kernels()?),
+        "download_kernel" => {
+            let input: DownloadKernelInput = req(&args, "input")?;
+            out(backend.download_kernel(input)?)
+        }
 
         // -- 观测 ---------------------------------------------------------
         "instance_metrics" => out(backend.metrics(&req_str(&args, "instanceId")?)?),
