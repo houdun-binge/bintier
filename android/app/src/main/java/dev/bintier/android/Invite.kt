@@ -80,5 +80,32 @@ object Invite {
     fun networkNameOf(toml: String): String =
         Regex("""network_name\s*=\s*"([^"]*)"""").find(toml)?.groupValues?.get(1) ?: "未知网络"
 
+    /** 把本地 TOML 还原成邀请链接，用于「分享」给别人的手机。 */
+    fun toLink(toml: String): String? {
+        val name = Regex("""network_name\s*=\s*"([^"]*)"""").find(toml)?.groupValues?.get(1)
+            ?: return null
+        val secret = Regex("""network_secret\s*=\s*"([^"]*)"""").find(toml)?.groupValues?.get(1).orEmpty()
+        val peers = Regex("""uri\s*=\s*"([^"]+)"""").findAll(toml).map { it.groupValues[1] }.toList()
+
+        val json = JSONObject()
+            .put("v", 1)
+            .put("name", name)
+            .put("network_name", name)
+            .put("kind", "tun")
+            .put("dhcp", true)
+        if (secret.isNotEmpty()) json.put("secret", secret)
+        val arr = org.json.JSONArray()
+        peers.forEach { arr.put(it) }
+        json.put("peers", arr)
+        json.put("listeners", JSONObject().put("tcp", 0).put("udp", 0).put("wg", 0).put("ws", false))
+        json.put("proxy_networks", org.json.JSONArray())
+
+        val b64 = android.util.Base64.encodeToString(
+            json.toString().toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE,
+        )
+        return "bin://$b64"
+    }
+
     private fun escape(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
 }

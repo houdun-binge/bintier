@@ -21,6 +21,10 @@ object EtState {
     var selectedId by mutableStateOf<String?>(null)
     /** 是否正在展示导入页（没有网络时强制展示）。 */
     var showImport by mutableStateOf(false)
+    var tab by mutableStateOf(Tab.Home)
+    var services by mutableStateOf<List<ServiceItem>>(emptyList())
+    var servers by mutableStateOf<List<ServerItem>>(emptyList())
+    var members by mutableStateOf<List<MemberItem>>(emptyList())
     /** 实时速率（字节/秒），来自内核连接统计。 */
     var rxRate by mutableStateOf(0L)
     var txRate by mutableStateOf(0L)
