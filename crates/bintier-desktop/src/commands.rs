@@ -228,6 +228,13 @@ pub fn open_logs_dir() -> Result<(), IpcError> {
     bin_platform::open_folder(&dir).map_err(|e| IpcError::internal(e.to_string()))
 }
 
+/// 打开 GitHub Releases 页面（更新下载入口）。
+#[tauri::command]
+pub fn open_releases_page() -> Result<(), IpcError> {
+    bin_platform::open_url("https://github.com/houdun-binge/bintier/releases/latest")
+        .map_err(|e| IpcError::internal(e.to_string()))
+}
+
 /// 总览页聚合。一次调用覆盖所有实例，避免前端 3N 次调用。
 #[tauri::command]
 pub fn dashboard_summary(

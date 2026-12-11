@@ -839,6 +839,9 @@ export function createMockBridge() {
       case 'open_logs_dir':
         return null as unknown as T;
 
+      case 'open_releases_page':
+        return null as unknown as T;
+
       case 'purge_events':
         return { removed: 0, kept: 0 } as T;
 

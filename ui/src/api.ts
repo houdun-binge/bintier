@@ -257,3 +257,8 @@ export function asIpcError(e: unknown): IpcError {
     hint: '重试一次；若持续出现请展开技术细节并导出日志',
   };
 }
+
+/** 打开 GitHub Releases 页面（外部浏览器）。 */
+export async function openReleasesPage(): Promise<void> {
+  await call<null>('open_releases_page');
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { api, errorCode, errorText } from '../api';
+import { api, errorCode, errorText, openReleasesPage } from '../api';
 import type { DiagnosticsView, SettingsView as SettingsData, SystemView } from '../types';
 
 interface Props {
@@ -65,7 +65,6 @@ export function SettingsView({ system }: Props) {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [diag, setDiag] = useState<DiagnosticsView | null>(null);
   const [diagBusy, setDiagBusy] = useState(false);
-
   // 报障时最常缺的两条环境信息：WebView2 内核与 Windows NT 版本。
   const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
   const webview = ua.match(/Edg\/([\d.]+)/)?.[1] ?? '未知';
@@ -204,6 +203,21 @@ export function SettingsView({ system }: Props) {
         <p className="dim small">
           只清理 BinTier 自己生成的日志；手工放进数据目录的文件不会被删除。
         </p>
+      </section>
+
+      <section className="panel settings-section">
+        <h2>更新</h2>
+        <div className="setting-row">
+          <div className="setting-text">
+            <span className="setting-title">当前版本 v{draft.app_version}</span>
+            <span className="dim small">新版本在 GitHub Releases 发布，安装包与更新清单由 CI 生成。</span>
+          </div>
+          <div className="services-head-actions">
+            <button className="small" onClick={() => void openReleasesPage()}>
+              打开发布页
+            </button>
+          </div>
+        </div>
       </section>
 
       <section className="panel settings-section">

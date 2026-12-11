@@ -98,6 +98,24 @@ pub fn service_clipboard_text(kind: &str, host: &str, port: u16, username: &str)
     }
 }
 
+/// 用默认浏览器打开一个固定 URL（发布页等）。
+pub fn open_url(url: &str) -> Result<()> {
+    #[cfg(not(windows))]
+    {
+        let _ = url;
+        return Err(PlatformError::NotSupported("open_url"));
+    }
+
+    #[cfg(windows)]
+    {
+        Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", url])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| PlatformError::Open(format!("打开链接失败：{e}")))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
