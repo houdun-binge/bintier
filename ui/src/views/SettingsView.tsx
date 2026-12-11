@@ -211,6 +211,9 @@ export function SettingsView({ system }: Props) {
             </span>
           </div>
           <div className="services-head-actions">
+            <button className="ghost small" onClick={() => void api.openLogsDir()}>
+              打开应用日志
+            </button>
             <button className="ghost small" onClick={() => void api.openDiagnosticsDir()}>
               打开文件夹
             </button>

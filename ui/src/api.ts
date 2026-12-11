@@ -169,6 +169,8 @@ export const api = {
   exportDiagnostics: () => call<DiagnosticsView>('export_diagnostics'),
   /** 在资源管理器里打开诊断包目录。 */
   openDiagnosticsDir: () => call<null>('open_diagnostics_dir'),
+  /** 打开应用日志目录。 */
+  openLogsDir: () => call<null>('open_logs_dir'),
   /** 清掉指向已删除实例的事件；活实例的历史不动。 */
   purgeEvents: () => call<PurgeEventsView>('purge_events'),
   listInstances: () => call<InstanceView[]>('list_instances'),

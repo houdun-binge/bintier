@@ -185,6 +185,8 @@ cd ui && npx tsc --noEmit
 - `docs/IPC-命令层.md` —— 47 条命令契约、错误码空间、事件通道
 - `docs/发布打包.md` —— 便携目录、压缩包与 NSIS/MSI 安装包步骤
 - `docs/OpenWrt-指引.md` —— 路由器侧 EasyTier 接入与排查
+- `docs/兼容性.md` —— 支持矩阵与发版前人工验证清单
+- `SECURITY.md` / `PRIVACY.md` / `SUPPORT.md` —— 安全报告、隐私说明、报障流程
 
 ## 许可
 
