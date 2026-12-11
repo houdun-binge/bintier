@@ -292,7 +292,16 @@ fun NetworksScreen(
                             .weight(1f),
                     ) {
                         Text(m.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                        Text(m.role, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(roleColor(m.role).first)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ) {
+                                Text(m.role, style = MaterialTheme.typography.bodySmall, color = roleColor(m.role).second)
+                            }
+                        }
                     }
                 }
             }
@@ -307,16 +316,12 @@ fun NetworksScreen(
         GhostButton("添加成员") { addingMember = true }
 
         if (addingMember) {
-            TwoFieldDialog(
-                title = "添加成员",
-                firstLabel = "名字",
-                secondLabel = "角色（如：家人 / 同事）",
-                numeric = false,
+            MemberDialog(
                 onDismiss = { addingMember = false },
                 onConfirm = { name, role ->
                     addingMember = false
                     if (name.isNotBlank()) {
-                        AppStore.addMember(ctx, name, role.ifBlank { "成员" })
+                        AppStore.addMember(ctx, name, role)
                         EtState.members = AppStore.members(ctx)
                     }
                 },
@@ -370,7 +375,7 @@ private fun ImportDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
 // ---------------------------------------------------------------- 服务
 
 @Composable
-fun ServicesScreen(modifier: Modifier, onOpenUrl: (String) -> Unit) {
+fun ServicesScreen(modifier: Modifier, onOpenService: (ServiceItem) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
 
@@ -387,17 +392,27 @@ fun ServicesScreen(modifier: Modifier, onOpenUrl: (String) -> Unit) {
             }
         } else {
             EtState.services.forEach { s ->
-                CardSurface(Modifier.clickable { onOpenUrl(s.url) }) {
+                CardSurface(Modifier.clickable { onOpenService(s) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBubble(s.name.take(1).uppercase(), Tints.of(s.name))
+                        IconBubble(typeGlyph(s), Tints.of(s.name))
                         Column(
                             Modifier
                                 .padding(start = 14.dp)
                                 .weight(1f),
                         ) {
-                            Text(s.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(s.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    typeLabel(s),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                )
+                            }
                             Text(s.url, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         }
+                        StatusDot(EtState.serviceStatus[s.id])
+                        Spacer(Modifier.width(8.dp))
                         Text("›", fontSize = 20.sp, color = TextSecondary)
                     }
                 }
@@ -409,21 +424,171 @@ fun ServicesScreen(modifier: Modifier, onOpenUrl: (String) -> Unit) {
     }
 
     if (adding) {
-        TwoFieldDialog(
-            title = "添加服务",
-            firstLabel = "名称",
-            secondLabel = "地址（http:// 或 https://）",
-            numeric = false,
+        ServiceDialog(
             onDismiss = { adding = false },
-            onConfirm = { name, url ->
+            onConfirm = { name, url, type ->
                 adding = false
                 if (name.isNotBlank() && url.isNotBlank()) {
-                    AppStore.addService(ctx, name, url)
+                    AppStore.addService(ctx, name, url, "", type)
                     EtState.services = AppStore.services(ctx)
                 }
             },
         )
     }
+}
+
+private fun typeLabel(s: ServiceItem): String = when (s.type) {
+    "rdp" -> "远程桌面"
+    "ssh" -> "SSH"
+    "smb" -> "共享目录"
+    "http" -> "网页"
+    "https" -> "网页 (HTTPS)"
+    else -> when {
+        s.url.startsWith("https") -> "网页 (HTTPS)"
+        s.url.startsWith("rdp") -> "远程桌面"
+        s.url.startsWith("ssh") -> "SSH"
+        s.url.startsWith("smb") -> "共享目录"
+        else -> "网页"
+    }
+}
+
+private fun typeGlyph(s: ServiceItem): String = when (s.type) {
+    "rdp" -> "▣"
+    "ssh" -> ">_"
+    "smb" -> "⛁"
+    else -> "◫"
+}
+
+private fun roleColor(role: String): Pair<Color, Color> = when (role) {
+    "管理员" -> Color(0xFFFCE8E6) to Color(0xFFB3261E)
+    "家人" -> Color(0xFFDDF3E4) to OkGreen
+    "同事" -> Color(0xFFD7E6FF) to Accent
+    else -> Color(0xFFF1F3F4) to TextSecondary
+}
+
+@Composable
+private fun MemberDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var role by remember { mutableStateOf("家人") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("添加成员", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("名字") },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(14.dp))
+                Text("角色", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("管理员", "家人", "同事", "访客").forEach { r ->
+                        val active = role == r
+                        Surface(
+                            color = if (active) Accent else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.clickable { role = r },
+                        ) {
+                            Text(
+                                r,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (active) Color.White else TextPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(name.trim(), role) }) { Text("保存", color = Accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = TextSecondary) } },
+    )
+}
+
+@Composable
+private fun StatusDot(online: Boolean?) {
+    val (color, label) = when (online) {
+        true -> OkGreen to "在线"
+        false -> Color(0xFFB3261E) to "离线"
+        null -> Color(0xFFB0B6BE) to "未探测"
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(label, style = MaterialTheme.typography.bodySmall, color = color)
+    }
+}
+
+@Composable
+private fun ServiceDialog(onDismiss: () -> Unit, onConfirm: (String, String, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("auto") }
+    val options = listOf(
+        "auto" to "自动",
+        "http" to "网页",
+        "rdp" to "远程桌面",
+        "ssh" to "SSH",
+        "smb" to "共享目录",
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("添加服务", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("名称") },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text("地址（可省协议，如 10.126.126.1:8080）") },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(14.dp))
+                Text("类型", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    options.forEach { (value, label) ->
+                        val active = type == value
+                        Surface(
+                            color = if (active) Accent else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.clickable { type = value },
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (active) Color.White else TextPrimary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(name.trim(), url.trim(), type) }) { Text("保存", color = Accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = TextSecondary) } },
+    )
 }
 
 // ---------------------------------------------------------------- 服务器

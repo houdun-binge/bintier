@@ -35,6 +35,8 @@ object EtState {
     var showImport by mutableStateOf(false)
     var tab by mutableStateOf(Tab.Home)
     var services by mutableStateOf<List<ServiceItem>>(emptyList())
+    /** 服务可达性：id -> 是否连通；没有条目表示还没探测。 */
+    var serviceStatus by mutableStateOf<Map<String, Boolean>>(emptyMap())
     var servers by mutableStateOf<List<ServerItem>>(emptyList())
     var members by mutableStateOf<List<MemberItem>>(emptyList())
     var showPerApp by mutableStateOf(false)

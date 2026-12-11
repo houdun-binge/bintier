@@ -32,6 +32,7 @@ class EasyTierVpnService : VpnService() {
 
     private var tun: ParcelFileDescriptor? = null
     private var worker: Thread? = null
+    private var probeThread: Thread? = null
 
     @Volatile
     private var running = false
@@ -120,6 +121,7 @@ class EasyTierVpnService : VpnService() {
             EtState.set(ConnState.Connected, "SOCKS5 127.0.0.1:$socks5")
             EtState.log("代理模式：SOCKS5 监听 $socks5")
             updateNotification("SOCKS5 代理 127.0.0.1:$socks5")
+            startProbing()
             return true
         }
         val addr = waitForAddress(inst) ?: return false
@@ -166,7 +168,62 @@ class EasyTierVpnService : VpnService() {
         EtState.set(ConnState.Connected, "$ip/$plen")
         EtState.log("已连接 $ip/$plen")
         updateNotification("已连接 $ip")
+        startProbing()
         return true
+    }
+
+    /**
+     * 服务可达性探测：连上组网后每 20 秒对每个服务做一次 TCP 连接测试。
+     * 只测端口通不通，不发应用层数据，所以对 SSH/RDP 这类协议也安全。
+     */
+    private fun startProbing() {
+        if (probeThread?.isAlive == true) return
+        probeThread = Thread({
+            while (running) {
+                val list = AppStore.services(this)
+                if (list.isEmpty()) {
+                    Thread.sleep(20000)
+                    continue
+                }
+                val result = mutableMapOf<String, Boolean>()
+                list.forEach { s ->
+                    val hp = hostPortOf(s) ?: return@forEach
+                    result[s.id] = runCatching {
+                        java.net.Socket().use {
+                            it.connect(java.net.InetSocketAddress(hp.first, hp.second), 1200)
+                        }
+                        true
+                    }.getOrDefault(false)
+                }
+                if (running) EtState.serviceStatus = result
+                Thread.sleep(20000)
+            }
+        }, "bintier-probe").also { it.start() }
+    }
+
+    private fun hostPortOf(srv: ServiceItem): Pair<String, Int>? {
+        val raw = srv.url.trim()
+        val withScheme = if (raw.contains("://")) raw else "tcp://$raw"
+        val uri = runCatching { java.net.URI(withScheme) }.getOrNull() ?: return null
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+        val port = if (uri.port > 0) uri.port else defaultPort(srv.type, uri.scheme)
+        return host to port
+    }
+
+    private fun defaultPort(type: String, scheme: String?): Int = when (type) {
+        "rdp" -> 3389
+        "ssh" -> 22
+        "smb" -> 445
+        "http" -> 80
+        "https" -> 443
+        else -> when (scheme) {
+            "https" -> 443
+            "http" -> 80
+            "ssh" -> 22
+            "rdp" -> 3389
+            "smb" -> 445
+            else -> 80
+        }
     }
 
     private fun resolveInstanceName(cfg: String): String = runCatching {
@@ -418,6 +475,7 @@ class EasyTierVpnService : VpnService() {
         running = false
         EtState.rxRate = 0
         EtState.txRate = 0
+        EtState.serviceStatus = emptyMap()
         runCatching { netCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) } }
         try {
             EasyTierJNI.stopAllInstances()
