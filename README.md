@@ -132,6 +132,15 @@ TUN 组网需要管理员权限。未提权时点 TUN 实例的「启动」会�
 
 ## 测试
 
+## 推送
+
+```bash
+git pushall   # 并行推 Gitee(origin) + GitHub(github)，已同步的远端直接跳过
+```
+
+脚本在 `scripts/push-all.ps1`。GitHub 单次 SSH 握手约 3–4 秒，工作节奏里可以只在
+阶段完成时推 GitHub；Gitee 单推不到 1 秒，日常可以用 `git push`。
+
 ```bash
 cargo test --workspace --offline
 # 262 passed / 0 failed（17 个测试目标；含服务、ACL、成员、分享链接与提权参数的新用例）
