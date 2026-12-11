@@ -262,3 +262,32 @@ export function asIpcError(e: unknown): IpcError {
 export async function openReleasesPage(): Promise<void> {
   await call<null>('open_releases_page');
 }
+
+export async function updaterEnabled(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return call<boolean>('updater_enabled');
+}
+
+export interface UpdateNotice {
+  version: string;
+  currentVersion: string;
+  notes: string;
+}
+
+export async function checkForUpdate(): Promise<UpdateNotice | null> {
+  const { check } = await import('@tauri-apps/plugin-updater');
+  const update = await check();
+  if (!update) return null;
+  return {
+    version: update.version,
+    currentVersion: update.currentVersion,
+    notes: update.body ?? '',
+  };
+}
+
+export async function installUpdate(): Promise<void> {
+  const { check } = await import('@tauri-apps/plugin-updater');
+  const update = await check();
+  if (!update) return;
+  await update.downloadAndInstall();
+}

@@ -235,6 +235,12 @@ pub fn open_releases_page() -> Result<(), IpcError> {
         .map_err(|e| IpcError::internal(e.to_string()))
 }
 
+/// 当前构建是否带自动更新插件（CI 构建为 true，本地 shim 构建为 false）。
+#[tauri::command]
+pub fn updater_enabled() -> bool {
+    cfg!(feature = "updater")
+}
+
 /// 总览页聚合。一次调用覆盖所有实例，避免前端 3N 次调用。
 #[tauri::command]
 pub fn dashboard_summary(
