@@ -536,6 +536,13 @@ button.badge:hover {
   line-height: 1;
 }
 
+.banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
 .banner-cta {
   flex: 0 0 auto;
   padding: 5px 14px;
@@ -3696,8 +3703,26 @@ input.switch:focus-visible {
   word-break: break-word;
 }
 
-.upd-cta {
+/* 主操作要实心：这是页面上唯一希望用户点的按钮。 */
+button.upd-cta {
   flex: 0 0 auto;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #04121f;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.upd-cta:hover:not(:disabled) {
+  background: #6fbaff;
+}
+
+button.upd-cta:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .upd-found {
