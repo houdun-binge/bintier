@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -19,6 +20,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -29,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +74,7 @@ private val P2P_FLAGS = listOf(
 fun EditScreen(modifier: Modifier, toml: String, onSave: (String) -> Unit) {
     val draft = remember { InstanceToml.parse(toml) }
     var advanced by remember { mutableStateOf(false) }
+    var pickingServer by remember { mutableStateOf(false) }
 
     Column(
         modifier
@@ -132,15 +137,15 @@ fun EditScreen(modifier: Modifier, toml: String, onSave: (String) -> Unit) {
                 MultiField("服务器地址（每行一个）", draft.peers.joinToString("\n")) {
                     draft.peers = it.split('\n').map { s -> s.trim() }.filter { s -> s.isNotEmpty() }
                 }
-                if (EtState.servers.isNotEmpty()) {
-                    Text("从地址簿插入", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        EtState.servers.take(3).forEach { srv ->
-                            TextButton(onClick = {
-                                if (srv.uri !in draft.peers) draft.peers = draft.peers + srv.uri
-                            }) { Text(srv.uri, fontSize = 11.sp, color = Accent) }
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { pickingServer = true }, enabled = EtState.servers.isNotEmpty()) {
+                        Text(
+                            if (EtState.servers.isEmpty()) "地址簿为空" else "从地址簿选择（${EtState.servers.size}）",
+                            fontSize = 13.sp,
+                            color = if (EtState.servers.isEmpty()) TextSecondary else Accent,
+                        )
                     }
+                    Text("可在「服务器」页添加常用中继", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
                 MultiField("代理网段（每行一个 CIDR）", draft.proxies.joinToString("\n")) {
                     draft.proxies = it.split('\n').map { s -> s.trim() }.filter { s -> s.isNotEmpty() }
@@ -233,6 +238,76 @@ fun EditScreen(modifier: Modifier, toml: String, onSave: (String) -> Unit) {
             Spacer(Modifier.height(24.dp))
         }
     }
+
+    if (pickingServer) {
+        ServerPickerDialog(
+            existing = draft.peers,
+            onDismiss = { pickingServer = false },
+            onPick = { picked ->
+                pickingServer = false
+                draft.peers = (draft.peers + picked).distinct()
+            },
+        )
+    }
+}
+
+@Composable
+private fun ServerPickerDialog(
+    existing: List<String>,
+    onDismiss: () -> Unit,
+    onPick: (List<String>) -> Unit,
+) {
+    val chosen = remember { mutableStateMapOf<String, Boolean>() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("从地址簿选择", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(Modifier.heightIn(max = 360.dp)) {
+                EtState.servers.forEach { srv ->
+                    val already = srv.uri in existing
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !already) { chosen[srv.uri] = !(chosen[srv.uri] ?: false) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = already || (chosen[srv.uri] ?: false),
+                            onCheckedChange = { if (!already) chosen[srv.uri] = it },
+                            enabled = !already,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                srv.uri,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = if (already) TextSecondary else TextPrimary,
+                            )
+                            if (srv.note.isNotBlank()) {
+                                Text(srv.note, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            }
+                        }
+                        EtState.serverStatus[srv.uri]?.let { st ->
+                            Text(
+                                if (st.first) "${st.second} ms" else "不可达",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (st.first) OkGreen else Color(0xFFB3261E),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onPick(chosen.filterValues { it }.keys.toList())
+            }) { Text("添加", color = Accent) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = TextSecondary) } },
+    )
 }
 
 @Composable
