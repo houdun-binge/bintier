@@ -185,8 +185,6 @@ cd ui && npx tsc --noEmit
 - `docs/IPC-命令层.md` —— 47 条命令契约、错误码空间、事件通道
 - `docs/发布打包.md` —— 便携目录、压缩包与 NSIS/MSI 安装包步骤
 - `docs/OpenWrt-指引.md` —— 路由器侧 EasyTier 接入与排查
-- `BinTier-产品化-方案-v3.0.md` —— 产品分期与信息架构（当前只完善 v0.1）
-- `BinTier-Next-方案-v2.0.md` —— 早期技术选型评审记录
 
 ## 许可
 
