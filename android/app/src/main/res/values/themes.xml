@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- zxing 的扫码界面是 AppCompat 体系，单独给它一个主题；主界面仍用系统主题 -->
+    <style name="zxing_CaptureTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="windowNoTitle">true</item>
+        <item name="windowActionBar">false</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

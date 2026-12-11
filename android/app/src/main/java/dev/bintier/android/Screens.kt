@@ -230,6 +230,7 @@ fun NetworksScreen(
     onSelect: (String) -> Unit,
     onShare: () -> Unit,
     onRemove: (String) -> Unit,
+    onScan: () -> Unit,
 ) {
     var importing by remember { mutableStateOf(false) }
 
@@ -272,6 +273,8 @@ fun NetworksScreen(
         }
 
         GhostButton("导入网络") { importing = true }
+        Spacer(Modifier.height(10.dp))
+        GhostButton("扫码加入") { onScan() }
         Spacer(Modifier.height(10.dp))
         GhostButton("新建网络") { EtState.showNewNetwork = true }
 

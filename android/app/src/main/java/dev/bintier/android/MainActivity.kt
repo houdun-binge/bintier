@@ -12,6 +12,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -46,6 +48,18 @@ class MainActivity : ComponentActivity() {
     // 只负责启动：不能在回调里再调 askNotificationThenStart，否则已授权时会自循环。
     private val notifPerm =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { startVpn() }
+
+    /** 扫码加入：识别到内容后走和粘贴链接完全相同的导入逻辑。 */
+    private val scanLauncher =
+        registerForActivityResult(ScanContract()) { result ->
+            val text = result.contents
+            if (text.isNullOrBlank()) {
+                EtState.log("没有识别到二维码")
+                return@registerForActivityResult
+            }
+            importText(text)
+            EtState.tab = Tab.Networks
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,6 +119,7 @@ class MainActivity : ComponentActivity() {
                                 onShare = ::shareInvite,
                                 onOpenUrl = ::openUrl,
                                 onRemoveNetwork = ::removeNetwork,
+                                onScan = ::startScan,
                             )
                         }
                     }
@@ -214,6 +229,17 @@ class MainActivity : ComponentActivity() {
         }.onFailure { EtState.log("打不开 $url") }
     }
 
+    private fun startScan() {
+        val options = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt("把邀请二维码放进框内")
+            setBeepEnabled(false)
+            setOrientationLocked(true)
+        }
+        runCatching { scanLauncher.launch(options) }
+            .onFailure { EtState.log("打不开扫码界面：${it.message}") }
+    }
+
     private fun connectClicked() {
         if (EtState.networks.isEmpty()) {
             EtState.tab = Tab.Networks
@@ -292,10 +318,11 @@ private fun Shell(
     onShare: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onRemoveNetwork: (String) -> Unit,
+    onScan: () -> Unit,
 ) {
     when (EtState.tab) {
         Tab.Home -> HomeScreen(modifier, onConnect, onDisconnect)
-        Tab.Networks -> NetworksScreen(modifier, onImport, onSelect, onShare, onRemoveNetwork)
+        Tab.Networks -> NetworksScreen(modifier, onImport, onSelect, onShare, onRemoveNetwork, onScan)
         Tab.Services -> ServicesScreen(modifier, onOpenUrl)
         Tab.Servers -> ServersScreen(modifier)
         Tab.Settings -> SettingsScreen(modifier)
