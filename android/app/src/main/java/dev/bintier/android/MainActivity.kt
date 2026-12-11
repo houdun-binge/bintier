@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,8 +77,12 @@ class MainActivity : ComponentActivity() {
                 Screen(
                     hasConfig = EtState.hasConfig,
                     networkName = EtState.networkName,
+                    networks = EtState.networks,
+                    selectedId = EtState.selectedId,
+                    showImport = EtState.showImport,
                     onImport = ::importText,
-                    onClear = ::clearConfig,
+                    onSelect = ::selectNetwork,
+                    onOpenImport = { EtState.showImport = true },
                     onConnect = ::connectClicked,
                     onDisconnect = ::disconnectClicked,
                 )
@@ -98,9 +103,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshConfig() {
-        val cfg = ConfigStore.load(this)
-        EtState.hasConfig = cfg != null
-        EtState.networkName = cfg?.let(Invite::networkNameOf) ?: ""
+        EtState.networks = ConfigStore.list(this)
+        EtState.selectedId = ConfigStore.selectedId(this) ?: EtState.networks.firstOrNull()?.id
+        EtState.hasConfig = EtState.networks.isNotEmpty()
+        EtState.showImport = !EtState.hasConfig
+        EtState.networkName = ConfigStore.current(this)?.name ?: ""
     }
 
     private fun importText(text: String) {
@@ -109,15 +116,23 @@ class MainActivity : ComponentActivity() {
             EtState.log("导入失败：不是有效的邀请链接或 TOML")
             return
         }
-        ConfigStore.save(this, toml)
+        ConfigStore.add(this, toml)
         refreshConfig()
+        EtState.showImport = false
         EtState.log("已导入 ${EtState.networkName}，密钥存进设备密钥库")
     }
 
-    private fun clearConfig() {
-        ConfigStore.clear(this)
+    /** 切换网络：连着的话断开后用新配置重连。 */
+    private fun selectNetwork(id: String) {
+        if (id == EtState.selectedId) return
+        val wasActive = EtState.state == ConnState.Connected || EtState.state == ConnState.Connecting
+        ConfigStore.select(this, id)
         refreshConfig()
-        EtState.log("已移除本地网络配置")
+        EtState.log("已切换到 ${EtState.networkName}")
+        if (wasActive) {
+            disconnectClicked()
+            android.os.Handler(mainLooper).postDelayed({ if (EtState.state != ConnState.Connected) startVpn() }, 600)
+        }
     }
 
     private fun connectClicked() {
@@ -156,8 +171,12 @@ class MainActivity : ComponentActivity() {
 private fun Screen(
     hasConfig: Boolean,
     networkName: String,
+    networks: List<Net>,
+    selectedId: String?,
+    showImport: Boolean,
     onImport: (String) -> Unit,
-    onClear: () -> Unit,
+    onSelect: (String) -> Unit,
+    onOpenImport: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
@@ -171,10 +190,22 @@ private fun Screen(
         Text("BinTier", color = Color(0xFFE6EDF3), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
         Text("M1 · 手机直接进入组网", color = Color(0xFF8B98A8), fontSize = 13.sp)
 
-        if (hasConfig) {
-            StatusCard(networkName, onConnect, onDisconnect, onClear)
-        } else {
+        if (showImport || !hasConfig) {
             ImportCard(onImport)
+        } else {
+            StatusCard(networkName, onConnect, onDisconnect)
+        }
+
+        if (hasConfig) {
+            Text("我的网络", color = Color(0xFF8B98A8), fontSize = 12.sp, letterSpacing = 1.sp)
+            networks.forEach { net ->
+                NetworkRow(
+                    name = net.name,
+                    selected = net.id == selectedId,
+                    onClick = { onSelect(net.id) },
+                )
+            }
+            OutlinedButton(onClick = onOpenImport) { Text("+ 导入网络") }
         }
 
         Text("日志", color = Color(0xFF8B98A8), fontSize = 12.sp, letterSpacing = 1.sp)
@@ -234,11 +265,9 @@ private fun StatusCard(
     networkName: String,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
-    onClear: () -> Unit,
 ) {
     val state = EtState.state
     val detail = EtState.detail
-    var confirmClear by remember { mutableStateOf(false) }
     Card(
         colors = CardDefaults.cardColors(containerColor = Panel),
         shape = RoundedCornerShape(14.dp),
@@ -274,6 +303,14 @@ private fun StatusCard(
             }
             Text(networkName, color = Color(0xFFB8C4D2), fontSize = 14.sp)
             if (detail.isNotEmpty()) Text(detail, color = Color(0xFF8B98A8), fontSize = 13.sp)
+            if (state == ConnState.Connected) {
+                Text(
+                    "↓ ${fmt(EtState.rxRate)}   ↑ ${fmt(EtState.txRate)}",
+                    color = Color(0xFF8B98A8),
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state == ConnState.Connected) {
                     OutlinedButton(onClick = onDisconnect) { Text("断开") }
@@ -283,24 +320,53 @@ private fun StatusCard(
                         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06121F)),
                     ) { Text("连接") }
                 }
-                OutlinedButton(onClick = { confirmClear = true }) { Text("更换网络") }
             }
         }
     }
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("更换网络？") },
-            text = { Text("会清掉本机保存的网络配置和密钥，之后要重新导入邀请链接。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    onClear()
-                }) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("取消") }
-            },
-        )
+}
+
+@Composable
+private fun NetworkRow(name: String, selected: Boolean, onClick: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) Color(0xFF17283C) else Panel,
+        ),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Accent else Color(0xFF3A4552)),
+            )
+            Text(
+                name,
+                color = Color(0xFFE6EDF3),
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .padding(start = 12.dp)
+                    .weight(1f),
+            )
+            Text(
+                if (selected) "当前" else "切换",
+                color = if (selected) Accent else Color(0xFF8B98A8),
+                fontSize = 13.sp,
+            )
+        }
     }
+}
+
+private fun fmt(bps: Long): String = when {
+    bps >= 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB/s", bps / 1024.0 / 1024.0)
+    bps >= 1024 -> String.format(java.util.Locale.US, "%.1f KB/s", bps / 1024.0)
+    else -> "$bps B/s"
 }
