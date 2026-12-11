@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
                 Tab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { EtState.tab = it }
             }
             if (intent?.getStringExtra("screen") == "perapp") EtState.showPerApp = true
+            if (intent?.getStringExtra("screen") == "detail") EtState.showDetail = true
         }
         refreshConfig()
         handleIncoming(intent)
@@ -75,9 +76,11 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
-                        bottomBar = { if (!EtState.showPerApp) BottomBar() },
+                        bottomBar = { if (!EtState.showPerApp && !EtState.showDetail) BottomBar() },
                     ) { padding ->
-                        if (EtState.showPerApp) {
+                        if (EtState.showDetail) {
+                            DetailScreen(androidx.compose.ui.Modifier.padding(padding))
+                        } else if (EtState.showPerApp) {
                             PerAppScreen(androidx.compose.ui.Modifier.padding(padding))
                         } else {
                             Shell(
@@ -101,6 +104,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         handleIncoming(intent)
         refreshConfig()
+        if (BuildConfig.DEBUG) {
+            intent.getStringExtra("tab")?.let { name ->
+                Tab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { EtState.tab = it }
+            }
+            if (intent.getStringExtra("screen") == "perapp") EtState.showPerApp = true
+            if (intent.getStringExtra("screen") == "detail") EtState.showDetail = true
+        }
     }
 
     private fun handleIncoming(intent: Intent?) {
