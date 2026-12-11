@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -75,6 +76,22 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             BinTierTheme {
+                // 返回手势/返回键：先关覆盖层，再回首页 tab，最后才退出。
+                BackHandler {
+                    when {
+                        !onboarded -> {
+                            AppStore.markOnboarded(this)
+                            onboarded = true
+                        }
+                        EtState.showDetail -> EtState.showDetail = false
+                        EtState.showPerApp -> EtState.showPerApp = false
+                        EtState.showNewNetwork -> EtState.showNewNetwork = false
+                        EtState.showEdit -> EtState.showEdit = false
+                        EtState.showShareQr -> EtState.showShareQr = false
+                        EtState.tab != Tab.Home -> EtState.tab = Tab.Home
+                        else -> finish()
+                    }
+                }
                 if (!onboarded) {
                     Onboarding {
                         AppStore.markOnboarded(this)
