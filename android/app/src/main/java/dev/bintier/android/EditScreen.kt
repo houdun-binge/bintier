@@ -132,6 +132,16 @@ fun EditScreen(modifier: Modifier, toml: String, onSave: (String) -> Unit) {
                 MultiField("服务器地址（每行一个）", draft.peers.joinToString("\n")) {
                     draft.peers = it.split('\n').map { s -> s.trim() }.filter { s -> s.isNotEmpty() }
                 }
+                if (EtState.servers.isNotEmpty()) {
+                    Text("从地址簿插入", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        EtState.servers.take(3).forEach { srv ->
+                            TextButton(onClick = {
+                                if (srv.uri !in draft.peers) draft.peers = draft.peers + srv.uri
+                            }) { Text(srv.uri, fontSize = 11.sp, color = Accent) }
+                        }
+                    }
+                }
                 MultiField("代理网段（每行一个 CIDR）", draft.proxies.joinToString("\n")) {
                     draft.proxies = it.split('\n').map { s -> s.trim() }.filter { s -> s.isNotEmpty() }
                 }
