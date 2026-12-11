@@ -5,6 +5,7 @@ import { InstanceList } from './components/InstanceList';
 import { InstanceDialog } from './components/InstanceDialog';
 import { KernelCenterView } from './views/KernelCenterView';
 import { AclView } from './views/AclView';
+import { MembersView } from './views/MembersView';
 import { ServicesView } from './views/ServicesView';
 import { SettingsView } from './views/SettingsView';
 import { ServerDialog } from './components/ServerDialog';
@@ -47,7 +48,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** 两级视图：总览（默认）↔ 详情（三栏，沿用原布局）。 */
   const [view, setView] = useState<
-    'dashboard' | 'detail' | 'kernels' | 'services' | 'acl' | 'settings'
+    'dashboard' | 'detail' | 'kernels' | 'services' | 'acl' | 'members' | 'settings'
   >(
     'dashboard',
   );
@@ -626,6 +627,13 @@ export default function App() {
               安全
             </button>
             <button
+              className={view === 'members' ? 'is-on' : ''}
+              onClick={() => setView('members')}
+              title="成员：本地成员簿、角色与邀请链接"
+            >
+              成员
+            </button>
+            <button
               className={view === 'settings' ? 'is-on' : ''}
               onClick={() => setView('settings')}
               title="设置：开机自启、启动恢复、日志保留与环境信息"
@@ -712,6 +720,14 @@ export default function App() {
         <ServicesView instances={instances} />
       ) : view === 'acl' ? (
         <AclView system={system} onRestartElevated={() => void restartElevated()} />
+      ) : view === 'members' ? (
+        <MembersView
+          instances={instances}
+          onImportInvite={() => {
+            setEditTarget('new');
+            setView('detail');
+          }}
+        />
       ) : view === 'dashboard' ? (
         <DashboardView
           data={dashboard}

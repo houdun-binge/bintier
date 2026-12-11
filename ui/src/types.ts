@@ -581,6 +581,34 @@ export interface ApplyAclView {
   script: string;
 }
 
+/** 本地成员角色。访客默认拒绝（策略标签，非网络级强制）。 */
+export type MemberRole = 'owner' | 'member' | 'guest';
+
+export interface MemberView {
+  id: string;
+  name: string;
+  role: MemberRole;
+  instance_id: string | null;
+  instance_name: string;
+  note: string;
+  last_invited_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UpsertMemberInput {
+  name: string;
+  role: MemberRole;
+  instanceId: string | null;
+  note: string;
+}
+
+export interface MemberInviteView {
+  link: string;
+  includes_secret: boolean;
+  members: MemberView[];
+}
+
 export type TimelineLevel = 'info' | 'warn' | 'error';
 export type TimelineKind = 'lifecycle' | 'fault' | 'system';
 

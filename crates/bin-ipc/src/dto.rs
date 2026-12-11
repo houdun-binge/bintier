@@ -602,6 +602,45 @@ pub struct ApplyAclView {
     pub script: String,
 }
 
+/// 本地成员簿里的一位成员。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemberView {
+    pub id: String,
+    pub name: String,
+    pub role: bin_config::MemberRole,
+    #[serde(default)]
+    pub instance_id: Option<String>,
+    /// 绑定实例的现名；未绑定或实例已删为空串。
+    #[serde(default)]
+    pub instance_name: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub last_invited_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// 新增 / 更新成员。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertMemberInput {
+    pub name: String,
+    pub role: bin_config::MemberRole,
+    #[serde(default)]
+    pub instance_id: Option<String>,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// 邀请结果：链接 + 刷新后的整张成员表（最近邀请时间已更新）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemberInviteView {
+    pub link: String,
+    pub includes_secret: bool,
+    pub members: Vec<MemberView>,
+}
+
 /// 一条服务：虚拟网内某个可访问端点的书签。
 ///
 /// `instance_name` / `instance_running` 是**连接信息**而不是档案本体：

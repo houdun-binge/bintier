@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{ConfigError, Result};
 use crate::acl::{AclBook, AclRule, ACL_SCHEMA_VERSION};
+use crate::member::{MemberBook, MemberProfile, MEMBER_SCHEMA_VERSION};
 use crate::network::{normalize_cidr, NetworkBook, NetworkProfile, NETWORK_SCHEMA_VERSION};
 use crate::paths::{BinPaths, INSTANCE_FILE};
 use crate::render::build_core_toml;
@@ -522,6 +523,117 @@ impl ConfigStore {
         };
         let body = toml::to_string_pretty(&book)?;
         atomic_write(&self.paths.acl_file(), &body)
+    }
+
+    // -- 成员簿 -------------------------------------------------------------
+
+    pub fn members(&self) -> Result<Vec<MemberProfile>> {
+        let path = self.paths.members_file();
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let book: MemberBook = toml::from_str(&read_to_string(&path)?)
+            .map_err(|source| ConfigError::Parse { path, source })?;
+        book.validate()?;
+        Ok(book.members)
+    }
+
+    pub fn add_member(&self, mut member: MemberProfile) -> Result<MemberProfile> {
+        self.paths.ensure_layout()?;
+        let mut book = self.member_book()?;
+        if book.members.iter().any(|m| m.name == member.name) {
+            return Err(ConfigError::validation(
+                "member.name",
+                format!("member name already exists: `{}`", member.name),
+            ));
+        }
+        let now = now_iso8601();
+        member.created_at = now.clone();
+        member.updated_at = now;
+        member.validate()?;
+        book.members.push(member.clone());
+        self.save_member_book(book)?;
+        Ok(member)
+    }
+
+    pub fn update_member(&self, id: &str, mut member: MemberProfile) -> Result<MemberProfile> {
+        self.paths.ensure_layout()?;
+        let mut book = self.member_book()?;
+        let current = book
+            .get(id)
+            .ok_or_else(|| ConfigError::Other(format!("member not found: {id}")))?
+            .clone();
+        if book
+            .members
+            .iter()
+            .any(|m| m.id != id && m.name == member.name)
+        {
+            return Err(ConfigError::validation(
+                "member.name",
+                format!("member name already exists: `{}`", member.name),
+            ));
+        }
+        member.id = current.id;
+        member.created_at = current.created_at;
+        member.last_invited_at = current.last_invited_at;
+        member.updated_at = now_iso8601();
+        member.validate()?;
+        *book.members.iter_mut().find(|m| m.id == id).unwrap() = member.clone();
+        self.save_member_book(book)?;
+        Ok(member)
+    }
+
+    pub fn delete_member(&self, id: &str) -> Result<()> {
+        self.paths.ensure_layout()?;
+        let mut book = self.member_book()?;
+        let before = book.members.len();
+        book.members.retain(|m| m.id != id);
+        if book.members.len() == before {
+            return Err(ConfigError::Other(format!("member not found: {id}")));
+        }
+        self.save_member_book(book)
+    }
+
+    /// 记录一次邀请：更新绑定实例与最近邀请时间。
+    pub fn mark_member_invited(
+        &self,
+        id: &str,
+        instance_id: &str,
+    ) -> Result<MemberProfile> {
+        self.paths.ensure_layout()?;
+        let mut book = self.member_book()?;
+        let member = book
+            .members
+            .iter_mut()
+            .find(|m| m.id == id)
+            .ok_or_else(|| ConfigError::Other(format!("member not found: {id}")))?;
+        member.instance_id = Some(instance_id.to_string());
+        member.last_invited_at = Some(now_iso8601());
+        member.updated_at = now_iso8601();
+        let updated = member.clone();
+        self.save_member_book(book)?;
+        Ok(updated)
+    }
+
+    fn member_book(&self) -> Result<MemberBook> {
+        let book = MemberBook {
+            schema_version: MEMBER_SCHEMA_VERSION,
+            members: self.members()?,
+        };
+        book.validate()?;
+        Ok(book)
+    }
+
+    fn save_member_book(&self, book: MemberBook) -> Result<()> {
+        book.validate()?;
+        let mut members = book.members;
+        members.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+        let book = MemberBook {
+            schema_version: MEMBER_SCHEMA_VERSION,
+            members,
+        };
+        let body = toml::to_string_pretty(&book)?;
+        atomic_write(&self.paths.members_file(), &body)
     }
 
     // -- core.toml（生成物） -------------------------------------------------

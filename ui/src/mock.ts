@@ -14,6 +14,7 @@ import type {
   InstanceView,
   KernelProgress,
   KernelView,
+  MemberView,
   NodeInfo,
   RouteInfo,
   ServerView,
@@ -430,6 +431,45 @@ export function createMockBridge() {
       )
       .join('\n');
 
+  /** 本地成员簿（demo：三种角色）。 */
+  let mockMembers: MemberView[] = [
+    {
+      id: 'mem-demo-1',
+      name: '我（本机）',
+      role: 'owner',
+      instance_id: 'inst-home',
+      instance_name: 'home-lan',
+      note: '这台电脑的主人',
+      last_invited_at: null,
+      created_at: '2026-12-10T08:30:00Z',
+      updated_at: '2026-12-10T08:30:00Z',
+    },
+    {
+      id: 'mem-demo-2',
+      name: '小李的笔记本',
+      role: 'member',
+      instance_id: 'inst-home',
+      instance_name: 'home-lan',
+      note: '常用成员',
+      last_invited_at: '2026-12-10T09:00:00Z',
+      created_at: '2026-12-10T08:32:00Z',
+      updated_at: '2026-12-10T09:00:00Z',
+    },
+    {
+      id: 'mem-demo-3',
+      name: '临时访客',
+      role: 'guest',
+      instance_id: null,
+      instance_name: '',
+      note: '默认拒绝，按需放行',
+      last_invited_at: null,
+      created_at: '2026-12-10T08:34:00Z',
+      updated_at: '2026-12-10T08:34:00Z',
+    },
+  ];
+  const sortMembers = () =>
+    mockMembers.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+
   /** 全局设置只活在内存里；DEMO 重启后回到默认值。 */
   let mockSettings: SettingsView = {
     auto_start: false,
@@ -719,6 +759,72 @@ export function createMockBridge() {
           applied: mockAcl.filter((r) => r.enabled).length,
           script: aclScript(),
         } as unknown as T;
+
+      case 'list_members':
+        return [...mockMembers] as unknown as T;
+
+      case 'upsert_member': {
+        const id = (args?.memberId ?? undefined) as string | undefined;
+        const input = (args?.input ?? {}) as {
+          name?: string;
+          role?: MemberView['role'];
+          instanceId?: string | null;
+          note?: string;
+        };
+        const name = (input.name ?? '').trim();
+        if (!name) throw new Error('B1005: 成员名不能为空');
+        if (mockMembers.some((m) => m.id !== id && m.name === name))
+          throw new Error('B1005: 同名成员已存在');
+        const found = id ? mockMembers.find((m) => m.id === id) : undefined;
+        if (id && !found) throw new Error('B1005: 成员不存在');
+        const inst = instances.find((i) => i.id === input.instanceId);
+        const now = new Date().toISOString();
+        if (found) {
+          found.name = name;
+          found.role = input.role ?? found.role;
+          found.instance_id = input.instanceId ?? null;
+          found.instance_name = inst?.name ?? '';
+          found.note = (input.note ?? '').trim();
+          found.updated_at = now;
+        } else {
+          mockMembers.push({
+            id: `mem-${Math.random().toString(36).slice(2, 10)}`,
+            name,
+            role: input.role ?? 'member',
+            instance_id: input.instanceId ?? null,
+            instance_name: inst?.name ?? '',
+            note: (input.note ?? '').trim(),
+            last_invited_at: null,
+            created_at: now,
+            updated_at: now,
+          });
+        }
+        sortMembers();
+        return [...mockMembers] as unknown as T;
+      }
+
+      case 'remove_member': {
+        const id = (args?.memberId ?? '') as string;
+        if (!mockMembers.some((m) => m.id === id)) throw new Error('B1005: 成员不存在');
+        mockMembers = mockMembers.filter((m) => m.id !== id);
+        return [...mockMembers] as unknown as T;
+      }
+
+      case 'invite_member': {
+        const id = (args?.memberId ?? '') as string;
+        const instanceId = (args?.instanceId ?? '') as string;
+        const includeSecret = Boolean(args?.includeSecret);
+        const m = mockMembers.find((x) => x.id === id);
+        if (!m) throw new Error('B1005: 成员不存在');
+        m.instance_id = instanceId;
+        m.instance_name = instances.find((i) => i.id === instanceId)?.name ?? '';
+        m.last_invited_at = new Date().toISOString();
+        return {
+          link: `bin://demo-invite-${m.id}`,
+          includes_secret: includeSecret,
+          members: [...mockMembers],
+        } as unknown as T;
+      }
 
       case 'purge_events':
         return { removed: 0, kept: 0 } as T;

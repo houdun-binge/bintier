@@ -7,6 +7,7 @@
 
 pub mod acl;
 pub mod error;
+pub mod member;
 pub mod network;
 pub mod paths;
 pub mod render;
@@ -21,6 +22,7 @@ pub use acl::{
     is_private_scope, AclAction, AclBook, AclDirection, AclProtocol, AclRule, ACL_SCHEMA_VERSION,
 };
 pub use error::{ConfigError, Result};
+pub use member::{MemberBook, MemberProfile, MemberRole, MEMBER_SCHEMA_VERSION};
 pub use network::{
     normalize_cidr, parse_cidr, validate_cidr, NetworkBook, NetworkProfile, NETWORK_SCHEMA_VERSION,
     NOTE_MAX_CHARS,
