@@ -10,6 +10,18 @@ import java.util.Locale
 
 enum class ConnState { Idle, Connecting, Connected, Failed }
 
+/** 节点列表的一行：来自内核的 routes + peers。 */
+data class NodeRow(
+    val name: String,
+    val ip: String,
+    val latencyMs: Int,
+    val tunnel: String,
+    val lossRate: Float,
+    val isSelf: Boolean,
+    /** 公共服务器/中继：内核用 is_public_server 标记，它们通常没有虚拟地址。 */
+    val isServer: Boolean,
+)
+
 /** 极简状态容器：M0 只验证链路通不通，不做持久化。 */
 object EtState {
     var state by mutableStateOf(ConnState.Idle)
@@ -28,6 +40,19 @@ object EtState {
     var showPerApp by mutableStateOf(false)
     var perAppMode by mutableStateOf("all")
     var allowedApps by mutableStateOf<Set<String>>(emptySet())
+    var nodes by mutableStateOf<List<NodeRow>>(emptyList())
+    var events by mutableStateOf<List<String>>(emptyList())
+    /** 最近约 3 分钟的速率采样（字节/秒）。 */
+    val rxHistory = mutableStateListOf<Long>()
+    val txHistory = mutableStateListOf<Long>()
+    var showDetail by mutableStateOf(false)
+
+    fun pushRate(rx: Long, tx: Long) {
+        rxHistory.add(rx)
+        txHistory.add(tx)
+        while (rxHistory.size > 90) rxHistory.removeAt(0)
+        while (txHistory.size > 90) txHistory.removeAt(0)
+    }
     /** 实时速率（字节/秒），来自内核连接统计。 */
     var rxRate by mutableStateOf(0L)
     var txRate by mutableStateOf(0L)

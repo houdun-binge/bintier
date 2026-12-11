@@ -216,11 +216,79 @@ class EasyTierVpnService : VpnService() {
             if (now != null && prev != null) {
                 EtState.rxRate = (((now.first - prev.first).coerceAtLeast(0)) / dt).toLong()
                 EtState.txRate = (((now.second - prev.second).coerceAtLeast(0)) / dt).toLong()
+                EtState.pushRate(EtState.rxRate, EtState.txRate)
                 updateNotification("已连接 $virtualAddr · ↓${rate(EtState.rxRate)} ↑${rate(EtState.txRate)}")
             }
             prev = now
             lastAt = at
+
+            // 节点与事件：每 2 秒随心跳一起刷新，详情页直接用。
+            EtState.nodes = parseNodes(node)
+            EtState.events = parseEvents(node)
         }
+    }
+
+    /** routes 提供主机名/地址/路由延迟，peers 提供链路类型与丢包，按 peer_id 合并。 */
+    private fun parseNodes(node: JSONObject): List<NodeRow> {
+        val selfId = node.optJSONObject("my_node_info")?.optInt("peer_id")
+            ?: node.optJSONObject("myNodeInfo")?.optInt("peer_id")
+            ?: -1
+
+        val byPeer = mutableMapOf<Int, Triple<String, Float, Int>>()
+        val peers = node.optJSONArray("peers")
+        if (peers != null) {
+            for (i in 0 until peers.length()) {
+                val p = peers.optJSONObject(i) ?: continue
+                val pid = p.optInt("peer_id")
+                val conns = p.optJSONArray("conns") ?: continue
+                for (j in 0 until conns.length()) {
+                    val c = conns.optJSONObject(j) ?: continue
+                    if (c.optBoolean("is_closed")) continue
+                    val tunnel = c.optJSONObject("tunnel")?.optString("tunnel_type").orEmpty()
+                    val stats = c.optJSONObject("stats")
+                    val lat = ((stats?.num("latency_us") ?: 0L) / 1000).toInt()
+                    byPeer[pid] = Triple(tunnel, c.optDouble("loss_rate", 0.0).toFloat(), lat)
+                    break
+                }
+            }
+        }
+
+        val out = mutableListOf<NodeRow>()
+        val routes = node.optJSONArray("routes")
+        if (routes != null) {
+            for (i in 0 until routes.length()) {
+                val r = routes.optJSONObject(i) ?: continue
+                val pid = r.optInt("peer_id")
+                val addr = r.optJSONObject("ipv4_addr")?.optJSONObject("address")?.optInt("addr") ?: 0
+                val s = byPeer[pid]
+                val ff = r.optJSONObject("feature_flag") ?: r.optJSONObject("featureFlag")
+                val isServer = ff?.optBoolean("is_public_server", false)
+                    ?: ff?.optBoolean("isPublicServer", false)
+                    ?: false
+                out.add(
+                    NodeRow(
+                        name = r.optString("hostname").ifEmpty { "peer-$pid" },
+                        ip = if (addr == 0) "—" else dotted(addr),
+                        latencyMs = s?.third?.takeIf { it > 0 } ?: r.optInt("path_latency"),
+                        tunnel = s?.first.orEmpty(),
+                        lossRate = s?.second ?: 0f,
+                        isSelf = pid == selfId,
+                        isServer = isServer,
+                    ),
+                )
+            }
+        }
+        return out.sortedBy { if (it.isSelf) 0 else 1 }
+    }
+
+    private fun parseEvents(node: JSONObject): List<String> {
+        val arr = node.optJSONArray("events") ?: return emptyList()
+        val out = mutableListOf<String>()
+        for (i in maxOf(0, arr.length() - 30) until arr.length()) {
+            val s = arr.optString(i)
+            if (s.isNotEmpty()) out.add(s)
+        }
+        return out.asReversed()
     }
 
     private fun runningNode(inst: String): JSONObject? = try {

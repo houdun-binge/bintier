@@ -139,7 +139,7 @@ fun HomeScreen(modifier: Modifier, onConnect: () -> Unit, onDisconnect: () -> Un
             return@PageScaffold
         }
 
-        CardSurface {
+        CardSurface(Modifier.clickable { if (connected) EtState.showDetail = true }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconBubble(
                     EtState.networkName.take(1).uppercase().ifEmpty { "B" },
@@ -168,6 +168,12 @@ fun HomeScreen(modifier: Modifier, onConnect: () -> Unit, onDisconnect: () -> Un
 
             if (connected) {
                 Spacer(Modifier.height(18.dp))
+                Text(
+                    "${EtState.nodes.count { !it.isServer && !it.isSelf }} 台设备 · ${EtState.nodes.count { it.isServer }} 个中继",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                     Metric("下行", rate(EtState.rxRate))
                     Metric("上行", rate(EtState.txRate))
