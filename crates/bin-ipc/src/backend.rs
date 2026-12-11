@@ -28,8 +28,8 @@ use serde::{Deserialize, Serialize};
 use crate::dto::{
     AclRuleView, AddServerInput, AddServiceInput, ApplyAclView, CreateInstanceInput,
     DashboardInstance, DashboardSampling, DashboardTotals, DashboardView, DownloadKernelInput,
-    ImportKernelInput, InstanceDetailView, InstanceView, KernelView, LogTail, MemberInviteView,
-    MemberView, MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue,
+    DiagnosticsView, ImportKernelInput, InstanceDetailView, InstanceView, KernelView, LogTail,
+    MemberInviteView, MemberView, MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue,
     PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, RunningView, ServerView,
     ServiceView, SettingsView, ShareLinkView, SystemView, TimelineEntry, TopologyView,
     UpdateInstanceInput, UpdateServerInput, UpdateServiceInput, UpdateSettingsInput,
@@ -1322,6 +1322,123 @@ impl Backend {
             includes_secret: link.includes_secret,
             members: members_of(&inner)?,
         })
+    }
+
+    // -- 诊断包 -------------------------------------------------------------
+
+    /// 导出一份可发给支持人员的诊断包（zip）。
+    ///
+    /// 内容只含配置摘要、实例状态、最近事件和日志尾部；**不含密钥**
+    /// （`InstanceView` 里只有 `has_secret`）。导出目录：`<base>/diagnostics/`。
+    pub fn export_diagnostics(&self) -> Result<DiagnosticsView, IpcError> {
+        let paths = { self.lock().mgr.paths().clone() };
+        let system = self.system_info()?;
+        let settings = self.settings()?;
+        let instances = self.list_instances()?;
+        let kernels = self.list_kernels()?;
+        let (networks, servers) = {
+            let inner = self.lock();
+            let store = inner.mgr.store();
+            (
+                store.networks().map_err(IpcError::from)?,
+                store.servers().map_err(IpcError::from)?,
+            )
+        };
+        let services = self.services()?;
+        let acl = self.acl_rules()?;
+        let members = self.members()?;
+        let timeline = read_timeline(&paths.base().join(TIMELINE_FILE), 300);
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let root = paths.base().join("diagnostics");
+        let name = format!("bintier-diag-{stamp}");
+        let stage = root.join(&name);
+        std::fs::create_dir_all(&stage)
+            .map_err(|e| IpcError::internal(format!("创建诊断目录失败：{e}")))?;
+
+        let mut files = 0usize;
+        let mut put = |name: &str, body: String| -> Result<(), IpcError> {
+            let path = stage.join(name);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| IpcError::internal(format!("创建目录失败：{e}")))?;
+            }
+            std::fs::write(&path, body)
+                .map_err(|e| IpcError::internal(format!("写入 {} 失败：{e}", path.display())))?;
+            files += 1;
+            Ok(())
+        };
+
+        let manifest = serde_json::json!({
+            "app": "BinTier",
+            "version": settings.app_version,
+            "platform": settings.platform,
+            "generated_at_ms": stamp,
+            "elevated": system.elevated,
+            "base_dir": settings.base_dir,
+            "default_kernel": settings.default_kernel_version,
+            "instances": instances.len(),
+            "kernels": kernels.len(),
+            "acl_rules": acl.len(),
+            "members": members.len(),
+            "services": services.len(),
+        });
+        put("manifest.json", serde_json::to_string_pretty(&manifest).unwrap_or_default())?;
+        put("system.json", serde_json::to_string_pretty(&system).unwrap_or_default())?;
+        put("settings.json", serde_json::to_string_pretty(&settings).unwrap_or_default())?;
+        put("instances.json", serde_json::to_string_pretty(&instances).unwrap_or_default())?;
+        put("kernels.json", serde_json::to_string_pretty(&kernels).unwrap_or_default())?;
+        put("networks.json", serde_json::to_string_pretty(&networks).unwrap_or_default())?;
+        put("servers.json", serde_json::to_string_pretty(&servers).unwrap_or_default())?;
+        put("services.json", serde_json::to_string_pretty(&services).unwrap_or_default())?;
+        put("acl.json", serde_json::to_string_pretty(&acl).unwrap_or_default())?;
+        put("members.json", serde_json::to_string_pretty(&members).unwrap_or_default())?;
+
+        let mut timeline_text = String::new();
+        for entry in &timeline {
+            if let Ok(line) = serde_json::to_string(entry) {
+                timeline_text.push_str(&line);
+                timeline_text.push('\n');
+            }
+        }
+        put("timeline.jsonl", timeline_text)?;
+
+        for inst in &instances {
+            if let Ok(tail) = self.log_tail(&inst.id, Some(300)) {
+                put(&format!("logs/{}.log", inst.id), tail.lines.join("\n"))?;
+            }
+        }
+
+        put(
+            "README.txt",
+            "BinTier 诊断包\n\n\
+             包含：应用与系统信息、全局设置、实例配置与状态、内核列表、网络/服务器/服务/ACL/成员档案、\n\
+             最近 300 条事件，以及每个实例最近 300 行日志。\n\n\
+             不包含：网络密钥、DPAPI 密文、任何凭据。\n\
+             发给支持人员前可以先打开各 JSON 检查是否含敏感备注。\n"
+                .to_string(),
+        )?;
+
+        let zip = root.join(format!("{name}.zip"));
+        bin_platform::zip_dir(&stage, &zip)
+            .map_err(|e| IpcError::internal(format!("压缩诊断包失败：{e}")))?;
+        let _ = std::fs::remove_dir_all(&stage);
+        let bytes = std::fs::metadata(&zip).map(|m| m.len()).unwrap_or(0);
+
+        Ok(DiagnosticsView {
+            path: zip.display().to_string(),
+            files,
+            bytes,
+        })
+    }
+
+    /// 诊断包所在目录（界面「打开文件夹」用）。
+    pub fn diagnostics_dir(&self) -> String {
+        let paths = { self.lock().mgr.paths().clone() };
+        paths.base().join("diagnostics").display().to_string()
     }
 
     pub fn log_tail(&self, id: &str, lines: Option<usize>) -> Result<LogTail, IpcError> {

@@ -826,6 +826,16 @@ export function createMockBridge() {
         } as unknown as T;
       }
 
+      case 'export_diagnostics':
+        return {
+          path: '~/.bintier/diagnostics/bintier-diag-demo.zip',
+          files: 14,
+          bytes: 48213,
+        } as unknown as T;
+
+      case 'open_diagnostics_dir':
+        return null as unknown as T;
+
       case 'purge_events':
         return { removed: 0, kept: 0 } as T;
 

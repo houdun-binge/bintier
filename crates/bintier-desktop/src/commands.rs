@@ -13,7 +13,7 @@ use tauri::{Emitter, Manager, State};
 use bin_config::ListenersSection;
 use bin_ipc::{
     AclRuleView, AddServerInput, AddServiceInput, ApplyAclView, CreateInstanceInput,
-    DashboardView, DownloadKernelInput, ImportKernelInput, InstanceDetailView, InstanceView,
+    DashboardView, DiagnosticsView, DownloadKernelInput, ImportKernelInput, InstanceDetailView, InstanceView,
     IpcError, KernelProgress, KernelView, LogTail, MemberInviteView, MemberView, MetricsView,
     NetworkView, NodeView, PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView,
     ServerView, ServiceView, SettingsView, ShareLinkView, SystemView, TopologyView,
@@ -204,6 +204,20 @@ pub fn invite_member(
         &instance_id,
         include_secret.unwrap_or(false),
     )
+}
+
+// -- 诊断 ---------------------------------------------------------------
+
+#[tauri::command]
+pub fn export_diagnostics(state: State<'_, AppState>) -> Result<DiagnosticsView, IpcError> {
+    state.backend.export_diagnostics()
+}
+
+#[tauri::command]
+pub fn open_diagnostics_dir(state: State<'_, AppState>) -> Result<(), IpcError> {
+    let dir = state.backend.diagnostics_dir();
+    bin_platform::open_folder(std::path::Path::new(&dir))
+        .map_err(|e| IpcError::internal(e.to_string()))
 }
 
 /// 总览页聚合。一次调用覆盖所有实例，避免前端 3N 次调用。

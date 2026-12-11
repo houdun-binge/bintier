@@ -49,6 +49,7 @@ pub const COMMANDS: &[&str] = &[
     "upsert_member",
     "remove_member",
     "invite_member",
+    "export_diagnostics",
     "listener_defaults",
     "list_instances",
     "get_instance",
@@ -126,6 +127,7 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
                 secret,
             )?)
         }
+        "export_diagnostics" => out(backend.export_diagnostics()?),
 
         // -- 实例查询 -----------------------------------------------------
         "list_instances" => out(backend.list_instances()?),

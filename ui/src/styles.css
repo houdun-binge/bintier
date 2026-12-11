@@ -3556,3 +3556,9 @@ input.switch:focus-visible {
   outline: none;
 }
 
+.settings-diag-path {
+  margin: 8px 0 0;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
