@@ -93,6 +93,7 @@ object Invite {
         peers: List<String>,
         listenPort: Int?,
         proxies: List<String>,
+        socks5Port: Int? = null,
     ): String {
         val sb = StringBuilder()
         sb.appendLine("instance_name = \"android\"")
@@ -102,7 +103,7 @@ object Invite {
         } else if (ipv4.isNotBlank()) {
             sb.appendLine("ipv4 = \"${escape(ipv4)}\"")
         }
-        if (listenPort != null) {
+        if (listenPort != null && socks5Port == null) {
             sb.appendLine("listeners = [")
             sb.appendLine("    \"tcp://0.0.0.0:$listenPort\",")
             sb.appendLine("    \"udp://0.0.0.0:$listenPort\",")
@@ -110,6 +111,7 @@ object Invite {
         } else {
             sb.appendLine("listeners = []")
         }
+        if (socks5Port != null) sb.appendLine("socks5 = $socks5Port")
         sb.appendLine()
         peers.filter { it.isNotBlank() }.forEach { p ->
             sb.appendLine("[[peer]]")
@@ -129,8 +131,13 @@ object Invite {
         sb.appendLine("latency_first = true")
         sb.appendLine("private_mode = true")
         sb.appendLine("encryption_algorithm = \"aes-gcm\"")
+        if (socks5Port != null) sb.appendLine("no_tun = true")
         return sb.toString()
     }
+
+    /** 代理型实例：顶层 `socks5 = 端口`，不建立 TUN。 */
+    fun socks5Port(toml: String): Int? =
+        Regex("""(?m)^socks5\s*=\s*(\d+)""").find(toml)?.groupValues?.get(1)?.toIntOrNull()
 
     /** 把本地 TOML 还原成邀请链接，用于「分享」给别人的手机。 */
     fun toLink(toml: String): String? {

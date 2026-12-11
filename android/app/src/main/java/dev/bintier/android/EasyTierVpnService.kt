@@ -113,6 +113,15 @@ class EasyTierVpnService : VpnService() {
         }
 
         val inst = resolveInstanceName(cfg)
+        // 代理型：不建 TUN，不接管流量，只在本机开 SOCKS5。
+        val socks5 = Invite.socks5Port(cfg)
+        if (socks5 != null) {
+            virtualAddr = "127.0.0.1:$socks5"
+            EtState.set(ConnState.Connected, "SOCKS5 127.0.0.1:$socks5")
+            EtState.log("代理模式：SOCKS5 监听 $socks5")
+            updateNotification("SOCKS5 代理 127.0.0.1:$socks5")
+            return true
+        }
         val addr = waitForAddress(inst) ?: return false
         val (ip, plen, routes) = addr
 
