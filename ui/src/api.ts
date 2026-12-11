@@ -7,8 +7,10 @@
 //    这条路径只是为了能在没有 MSVC 的机器上把界面看出来，不模拟任何内核行为。
 
 import type {
+  AclRuleView,
   AddServerInput,
   AddServiceInput,
+  ApplyAclView,
   AppEvent,
   CreateInstanceInput,
   DashboardView,
@@ -38,6 +40,7 @@ import type {
   UpdateServerInput,
   UpdateServiceInput,
   UpdateSettingsInput,
+  UpsertAclRuleInput,
   UpsertNetworkInput,
   VerifyView,
 } from './types';
@@ -140,6 +143,16 @@ export const api = {
   openService: (serviceId: string) => call<string>('open_service', { serviceId }),
   /** 「复制地址」的文本（与打开逻辑同源）。 */
   serviceCopyText: (serviceId: string) => call<string>('service_copy_text', { serviceId }),
+  /** 全部 ACL 规则。 */
+  aclRules: () => call<AclRuleView[]>('list_acl_rules'),
+  /** 新增（ruleId 省略）或更新规则，返回刷新后的整表。 */
+  upsertAclRule: (input: UpsertAclRuleInput, ruleId?: string) =>
+    call<AclRuleView[]>('upsert_acl_rule', { ruleId, input }),
+  removeAclRule: (ruleId: string) => call<AclRuleView[]>('remove_acl_rule', { ruleId }),
+  /** 预览将执行的 PowerShell（不改系统）。 */
+  previewAcl: () => call<string>('preview_acl'),
+  /** 应用到本机 Windows 防火墙，需要管理员权限。 */
+  applyAcl: () => call<ApplyAclView>('apply_acl'),
   /** 清掉指向已删除实例的事件；活实例的历史不动。 */
   purgeEvents: () => call<PurgeEventsView>('purge_events'),
   listInstances: () => call<InstanceView[]>('list_instances'),

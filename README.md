@@ -134,7 +134,7 @@ TUN 组网需要管理员权限。未提权时点 TUN 实例的「启动」会�
 
 ```bash
 cargo test --workspace --offline
-# 250 passed / 0 failed（17 个测试目标；含服务档案、分享链接与提权参数的新用例）
+# 259 passed / 0 failed（17 个测试目标；含服务、ACL、分享链接与提权参数的新用例）
 
 cd crates/bintier-desktop && ./build-msvc.sh test --offline
 # 11 passed / 0 failed（桌面壳：命令名规范、托盘菜单/提示语、故障通知文案、单实例参数）
@@ -158,12 +158,14 @@ cd ui && npx tsc --noEmit
 - **拓扑 / 流量**：实时节点图（本机 / 其他用户 / 服务器，虚拟 IP 与延迟）；1Hz 采样曲线，标注数据来源
 - **高级设置**：传输协议、P2P、性能与系统、网络服务、安全模式 5 组，逐键映射内核 2.6.4 真实键位（含 `[secure_mode]` 段）
 - **服务**：把进网后常用的入口存成书签（HTTP/HTTPS、远程桌面、SSH、共享文件夹）；「打开」调用系统客户端，不改内核配置
+- **安全（ACL）**：把允许/阻止规则翻译成本机 Windows 防火墙规则；只对私有/虚拟网段生效，支持命令预览，应用需管理员
 - **托盘**：关窗收进托盘，组网不中断；顶栏电源按钮或托盘右键退出
 
 ## 已知限制
 
 - 仅支持 Windows（依赖 Job Object、TUN 适配器、提权 API）
 - 安装包需要本机存在 NSIS 3；仓库只提供便携目录构建方式
+- ACL 是**本机** Windows 防火墙代偿（EasyTier 2.6.4 无标签 ACL），不影响同网络其他成员
 - 体积最小的组网（单机 loopback）未做专门优化
 - `list_networks` 只按网络名分组：同名不同密钥的实例会被并成一组（密钥是逐实例 DPAPI 引用，暂不可比较）
 - 在线下载依赖 `curl.exe` + `tar.exe`（Windows 10 1803+ 自带）；GitHub API 未认证限流 60 次/时，超限自动降级 Atom feed（可设 `GITHUB_TOKEN` 提额）

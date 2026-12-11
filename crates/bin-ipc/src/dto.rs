@@ -554,6 +554,54 @@ pub struct UpdateSettingsInput {
     pub log_retain_days: Option<u32>,
 }
 
+/// ACL 规则（本机 Windows 防火墙代偿）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AclRuleView {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub action: bin_config::AclAction,
+    pub direction: bin_config::AclDirection,
+    pub protocol: bin_config::AclProtocol,
+    #[serde(default)]
+    pub local_port: Option<u16>,
+    pub remote_cidr: String,
+    #[serde(default)]
+    pub note: String,
+    /// `tcp/8080` / `udp/*` / `any`，列表展示用。
+    pub port_label: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// 新增 / 更新 ACL 规则。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpsertAclRuleInput {
+    pub name: String,
+    #[serde(default = "default_enabled")]
+    pub enabled: bool,
+    pub action: bin_config::AclAction,
+    pub direction: bin_config::AclDirection,
+    pub protocol: bin_config::AclProtocol,
+    #[serde(default)]
+    pub local_port: Option<u16>,
+    pub remote_cidr: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+fn default_enabled() -> bool {
+    true
+}
+
+/// 应用结果：实际写入条数 + 本次执行的脚本（透明展示，便于排查）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApplyAclView {
+    pub applied: usize,
+    pub script: String,
+}
+
 /// 一条服务：虚拟网内某个可访问端点的书签。
 ///
 /// `instance_name` / `instance_running` 是**连接信息**而不是档案本体：

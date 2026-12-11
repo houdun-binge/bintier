@@ -5,6 +5,7 @@
 //! - `core.toml` 是渲染产物，每次启动重写，用户不应手改；
 //! - `rpc_portal` 不写进 `core.toml`，只走命令行 `-r`（2.6.x 忽略该字段）。
 
+pub mod acl;
 pub mod error;
 pub mod network;
 pub mod paths;
@@ -16,6 +17,9 @@ pub mod service;
 pub mod store;
 pub mod time;
 
+pub use acl::{
+    is_private_scope, AclAction, AclBook, AclDirection, AclProtocol, AclRule, ACL_SCHEMA_VERSION,
+};
 pub use error::{ConfigError, Result};
 pub use network::{
     normalize_cidr, parse_cidr, validate_cidr, NetworkBook, NetworkProfile, NETWORK_SCHEMA_VERSION,

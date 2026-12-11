@@ -27,6 +27,8 @@ pub mod code {
     pub const BAD_INPUT: &str = "B1005";
     /// 开机自启写注册表失败（权限 / 组策略）。
     pub const AUTO_START: &str = "B1007";
+    /// Windows 防火墙规则写入 / 清理失败。
+    pub const FIREWALL: &str = "B1008";
     /// 未归类的内部错误。
     pub const INTERNAL: &str = "B1900";
 }

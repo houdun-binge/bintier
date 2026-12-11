@@ -14,6 +14,10 @@ pub enum PlatformError {
     #[error("open service error: {0}")]
     Open(String),
 
+    /// Windows 防火墙规则写入 / 清理失败。
+    #[error("firewall error: {0}")]
+    Firewall(String),
+
     #[error("unsupported on this platform: {0}")]
     NotSupported(&'static str),
 }

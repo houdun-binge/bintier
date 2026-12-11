@@ -26,13 +26,13 @@ use bin_state::{
 use serde::{Deserialize, Serialize};
 
 use crate::dto::{
-    AddServerInput, AddServiceInput, CreateInstanceInput, DashboardInstance, DashboardSampling,
-    DashboardTotals, DashboardView, DownloadKernelInput, ImportKernelInput, InstanceDetailView,
-    InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NetworkView, NodeView,
-    PreflightIssue, PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, RunningView,
-    ServerView, ServiceView, SettingsView, ShareLinkView, SystemView, TimelineEntry, TopologyView,
-    UpdateInstanceInput, UpdateServerInput, UpdateServiceInput, UpdateSettingsInput,
-    UpsertNetworkInput, VerifyView,
+    AclRuleView, AddServerInput, AddServiceInput, ApplyAclView, CreateInstanceInput,
+    DashboardInstance, DashboardSampling, DashboardTotals, DashboardView, DownloadKernelInput,
+    ImportKernelInput, InstanceDetailView, InstanceView, KernelView, LogTail, MetricsSample,
+    MetricsView, NetworkView, NodeView, PreflightIssue, PreflightReport, PurgeEventsView,
+    RemoteKernelView, RoutesView, RunningView, ServerView, ServiceView, SettingsView,
+    ShareLinkView, SystemView, TimelineEntry, TopologyView, UpdateInstanceInput, UpdateServerInput,
+    UpdateServiceInput, UpdateSettingsInput, UpsertAclRuleInput, UpsertNetworkInput, VerifyView,
 };
 use crate::error::{code, IpcError};
 use crate::events::AppEvent;
@@ -1169,6 +1169,86 @@ impl Backend {
         services_of(&inner)
     }
 
+    // -- ACL（本机防火墙代偿） ----------------------------------------------
+
+    /// 全部 ACL 规则（按名字排序）。
+    pub fn acl_rules(&self) -> Result<Vec<AclRuleView>, IpcError> {
+        let inner = self.lock();
+        acl_views(&inner)
+    }
+
+    /// 新增或更新一条规则；`rule_id = None` 表示新增。返回刷新后的整表。
+    pub fn upsert_acl_rule(
+        &self,
+        rule_id: Option<&str>,
+        input: UpsertAclRuleInput,
+    ) -> Result<Vec<AclRuleView>, IpcError> {
+        let inner = self.lock();
+        if input.name.trim().is_empty() {
+            return Err(IpcError::bad_input(
+                "规则名不能为空",
+                "起个能看懂的名字，例如「只允许办公室网段访问 NAS」",
+            ));
+        }
+        let mut rule = bin_config::AclRule::new(
+            &input.name,
+            input.action,
+            input.direction,
+            input.protocol,
+            input.local_port,
+            &input.remote_cidr,
+        );
+        rule.enabled = input.enabled;
+        rule.note = input.note.trim().to_string();
+        let store = inner.mgr.store();
+        match rule_id {
+            Some(id) => store.update_acl_rule(id, rule).map_err(acl_input_error)?,
+            None => store.add_acl_rule(rule).map_err(acl_input_error)?,
+        };
+        acl_views(&inner)
+    }
+
+    /// 删除一条规则，返回刷新后的整表。
+    pub fn remove_acl_rule(&self, rule_id: &str) -> Result<Vec<AclRuleView>, IpcError> {
+        let inner = self.lock();
+        inner
+            .mgr
+            .store()
+            .delete_acl_rule(rule_id)
+            .map_err(acl_input_error)?;
+        acl_views(&inner)
+    }
+
+    /// 预览将要执行的 PowerShell（不改系统）。
+    pub fn preview_acl(&self) -> Result<String, IpcError> {
+        let inner = self.lock();
+        Ok(bin_platform::build_script(&acl_specs(&inner)?))
+    }
+
+    /// 应用规则：先清掉 BinTier 自己建的旧规则，再按当前档案重建。
+    ///
+    /// 必须管理员：`New-NetFirewallRule` 普通权限会被拒，这里提前给 `E5001`
+    /// 让人话卡直接出「以管理员重启」。
+    pub fn apply_acl(&self) -> Result<ApplyAclView, IpcError> {
+        let inner = self.lock();
+        let specs = acl_specs(&inner)?;
+        if !bin_platform::is_elevated() {
+            return Err(IpcError::fault(FaultCode::PermissionRequired));
+        }
+        let applied = bin_platform::apply_acl(&specs).map_err(|e| {
+            IpcError::new(
+                code::FIREWALL,
+                "应用 ACL 失败",
+                "确认以管理员身份运行；展开详情可看到 PowerShell 的原始输出",
+            )
+            .with_detail(e.to_string())
+        })?;
+        Ok(ApplyAclView {
+            applied,
+            script: bin_platform::build_script(&specs),
+        })
+    }
+
     pub fn log_tail(&self, id: &str, lines: Option<usize>) -> Result<LogTail, IpcError> {
         let inner = self.lock();
         let cfg = inner.mgr.get(id).map_err(IpcError::from)?;
@@ -2038,6 +2118,74 @@ fn service_input_error(e: bin_config::ConfigError) -> IpcError {
                 ),
                 "service.note" => ("备注最多 200 字", "删掉一些再保存"),
                 _ => ("服务档案不合法", "检查名称、主机与端口后重试"),
+            };
+            IpcError::bad_input(message, hint)
+        }
+        other => IpcError::from(other),
+    }
+}
+
+/// ACL 规则列表（纯档案，无外部状态）。
+fn acl_views(inner: &Inner) -> Result<Vec<AclRuleView>, IpcError> {
+    let rules = inner.mgr.store().acl_rules().map_err(IpcError::from)?;
+    Ok(rules
+        .into_iter()
+        .map(|r| {
+            let port_label = r.port_label();
+            AclRuleView {
+                id: r.id,
+                name: r.name,
+                enabled: r.enabled,
+                action: r.action,
+                direction: r.direction,
+                protocol: r.protocol,
+                local_port: r.local_port,
+                remote_cidr: r.remote_cidr,
+                note: r.note,
+                port_label,
+                created_at: r.created_at,
+                updated_at: r.updated_at,
+            }
+        })
+        .collect())
+}
+
+/// 只把**启用**的规则折算成平台层描述。
+fn acl_specs(inner: &Inner) -> Result<Vec<bin_platform::AclSpec>, IpcError> {
+    let rules = inner.mgr.store().acl_rules().map_err(IpcError::from)?;
+    Ok(rules
+        .into_iter()
+        .filter(|r| r.enabled)
+        .map(|r| bin_platform::AclSpec {
+            id: r.id,
+            direction_inbound: matches!(r.direction, bin_config::AclDirection::In),
+            allow: matches!(r.action, bin_config::AclAction::Allow),
+            protocol: r.protocol.as_str().to_string(),
+            local_port: r.local_port,
+            remote_cidr: r.remote_cidr,
+        })
+        .collect())
+}
+
+/// ACL 档案校验错误 → 给人看的一句话。
+fn acl_input_error(e: bin_config::ConfigError) -> IpcError {
+    match e {
+        bin_config::ConfigError::Validation { field, .. } => {
+            let (message, hint) = match field {
+                "acl.name" => (
+                    "规则名不能为空、不能重复，最长 64 个字符",
+                    "起个能看懂的名字，例如「只允许办公室网段访问 NAS」",
+                ),
+                "acl.remote_cidr" => (
+                    "远端网段必须是私有地址，例如 10.126.126.0/24",
+                    "只允许 10/8、172.16/12、192.168/16、100.64/10、169.254/16；不允许 0.0.0.0/0",
+                ),
+                "acl.local_port" => (
+                    "端口要在 1–65535 之间；协议选「全部」时不要填端口",
+                    "HTTP 80、HTTPS 443、RDP 3389、SSH 22",
+                ),
+                "acl.note" => ("备注最多 200 字", "删掉一些再保存"),
+                _ => ("ACL 规则不合法", "检查规则名、网段与端口后重试"),
             };
             IpcError::bad_input(message, hint)
         }

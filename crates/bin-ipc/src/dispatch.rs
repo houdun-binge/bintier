@@ -40,6 +40,11 @@ pub const COMMANDS: &[&str] = &[
     "add_service",
     "update_service",
     "remove_service",
+    "list_acl_rules",
+    "upsert_acl_rule",
+    "remove_acl_rule",
+    "preview_acl",
+    "apply_acl",
     "listener_defaults",
     "list_instances",
     "get_instance",
@@ -92,6 +97,14 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
         "add_service" => out(backend.add_service(req(&args, "input")?)?),
         "update_service" => out(backend.update_service(&req_str(&args, "serviceId")?, req(&args, "input")?)?),
         "remove_service" => out(backend.remove_service(&req_str(&args, "serviceId")?)?),
+        "list_acl_rules" => out(backend.acl_rules()?),
+        "upsert_acl_rule" => {
+            let id = args.get("ruleId").and_then(Value::as_str).map(str::to_string);
+            out(backend.upsert_acl_rule(id.as_deref(), req(&args, "input")?)?)
+        }
+        "remove_acl_rule" => out(backend.remove_acl_rule(&req_str(&args, "ruleId")?)?),
+        "preview_acl" => out(backend.preview_acl()?),
+        "apply_acl" => out(backend.apply_acl()?),
 
         // -- 实例查询 -----------------------------------------------------
         "list_instances" => out(backend.list_instances()?),
