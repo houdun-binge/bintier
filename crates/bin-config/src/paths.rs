@@ -14,6 +14,8 @@ pub const CORE_FILE: &str = "core.toml";
 pub const NETWORKS_FILE: &str = "networks.bin.toml";
 /// 服务器节点档案：单文件存全部对端地址簿（理由同网络档案）。
 pub const SERVERS_FILE: &str = "servers.bin.toml";
+/// 服务档案：虚拟网内可访问端点的书签（单文件，理由同网络档案）。
+pub const SERVICES_FILE: &str = "services.bin.toml";
 
 #[derive(Debug, Clone)]
 pub struct BinPaths {
@@ -55,6 +57,11 @@ impl BinPaths {
     /// 服务器节点档案文件。
     pub fn servers_file(&self) -> PathBuf {
         self.base.join(SERVERS_FILE)
+    }
+
+    /// 服务档案文件。
+    pub fn services_file(&self) -> PathBuf {
+        self.base.join(SERVICES_FILE)
     }
 
     /// 实例目录：`instances/<id>/`。

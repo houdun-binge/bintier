@@ -554,6 +554,48 @@ pub struct UpdateSettingsInput {
     pub log_retain_days: Option<u32>,
 }
 
+/// 一条服务：虚拟网内某个可访问端点的书签。
+///
+/// `instance_name` / `instance_running` 是**连接信息**而不是档案本体：
+/// 实例改名或删除时服务档案不动，列表按 id 现查，查不到就显示「实例已删除」。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceView {
+    pub id: String,
+    pub name: String,
+    pub kind: bin_config::ServiceKind,
+    pub instance_id: String,
+    pub instance_name: String,
+    pub instance_running: bool,
+    pub host: String,
+    pub port: u16,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub note: String,
+    /// 展示用 `host:port`（custom 且端口 0 时只有 host）。
+    pub address: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// 新增服务。`port = 0` 只对 custom 合法。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddServiceInput {
+    pub name: String,
+    pub kind: bin_config::ServiceKind,
+    pub instance_id: String,
+    pub host: String,
+    pub port: u16,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// 全量更新服务（字段全带，避免「只想改端口」时漏字段）。
+pub type UpdateServiceInput = AddServiceInput;
+
 /// 一条分享链接。链接本身由后端拼（含密钥时要读平台凭据），前端只展示。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShareLinkView {

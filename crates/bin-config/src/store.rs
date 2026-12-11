@@ -8,6 +8,9 @@ use crate::paths::{BinPaths, INSTANCE_FILE};
 use crate::render::build_core_toml;
 use crate::schema::{GlobalConfig, InstanceConfig};
 use crate::server::{ServerBook, ServerProfile, SERVER_SCHEMA_VERSION};
+use crate::service::{
+    ServiceBook, ServiceKind, ServiceProfile, SERVICE_SCHEMA_VERSION,
+};
 use crate::time::now_iso8601;
 
 /// 配置仓储。所有落盘都走这里，便于统一加锁、审计、原子写。
@@ -300,6 +303,131 @@ impl ConfigStore {
         };
         let body = toml::to_string_pretty(&book)?;
         atomic_write(&self.paths.servers_file(), &body)
+    }
+
+    // -- 服务档案 -----------------------------------------------------------
+
+    /// 读全部服务档案（按名字排序）。文件不存在返回空表，不创建文件。
+    pub fn services(&self) -> Result<Vec<ServiceProfile>> {
+        let path = self.paths.services_file();
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let book: ServiceBook = toml::from_str(&read_to_string(&path)?)
+            .map_err(|source| ConfigError::Parse { path, source })?;
+        book.validate()?;
+        Ok(book.services)
+    }
+
+    /// 按 id 取一条服务档案。
+    pub fn service(&self, id: &str) -> Result<Option<ServiceProfile>> {
+        Ok(self.services()?.into_iter().find(|s| s.id == id))
+    }
+
+    /// 新增一条服务档案（名字查重）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_service(
+        &self,
+        name: &str,
+        kind: ServiceKind,
+        instance_id: &str,
+        host: &str,
+        port: u16,
+        username: &str,
+        note: &str,
+    ) -> Result<ServiceProfile> {
+        self.paths.ensure_layout()?;
+        let mut book = self.service_book()?;
+        if book.find_by_name(name.trim()).is_some() {
+            return Err(ConfigError::validation(
+                "service.name",
+                format!("service name already exists: `{}`", name.trim()),
+            ));
+        }
+        let mut profile = ServiceProfile::new(name, kind, instance_id, host, port);
+        profile.username = username.trim().to_string();
+        profile.note = note.trim().to_string();
+        profile.validate()?;
+        book.services.push(profile.clone());
+        self.save_service_book(book)?;
+        Ok(profile)
+    }
+
+    /// 按 id 全量更新一条服务档案（名字改给别人要查重）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_service(
+        &self,
+        id: &str,
+        name: &str,
+        kind: ServiceKind,
+        instance_id: &str,
+        host: &str,
+        port: u16,
+        username: &str,
+        note: &str,
+    ) -> Result<ServiceProfile> {
+        self.paths.ensure_layout()?;
+        let mut book = self.service_book()?;
+        let current = book
+            .get(id)
+            .ok_or_else(|| ConfigError::Other(format!("service not found: {id}")))?
+            .clone();
+        let clash = book
+            .services
+            .iter()
+            .any(|s| s.id != id && s.name == name.trim());
+        if clash {
+            return Err(ConfigError::validation(
+                "service.name",
+                format!("service name already exists: `{}`", name.trim()),
+            ));
+        }
+        let mut updated = current;
+        updated.name = name.trim().to_string();
+        updated.kind = kind;
+        updated.instance_id = instance_id.trim().to_string();
+        updated.host = host.trim().to_string();
+        updated.port = port;
+        updated.username = username.trim().to_string();
+        updated.note = note.trim().to_string();
+        updated.updated_at = now_iso8601();
+        updated.validate()?;
+        *book.services.iter_mut().find(|s| s.id == id).unwrap() = updated.clone();
+        self.save_service_book(book)?;
+        Ok(updated)
+    }
+
+    /// 按 id 删除服务档案。不存在则报错。
+    pub fn delete_service(&self, id: &str) -> Result<()> {
+        self.paths.ensure_layout()?;
+        let mut book = self.service_book()?;
+        let before = book.services.len();
+        book.services.retain(|s| s.id != id);
+        if book.services.len() == before {
+            return Err(ConfigError::Other(format!("service not found: {id}")));
+        }
+        self.save_service_book(book)
+    }
+
+    fn service_book(&self) -> Result<ServiceBook> {
+        let book = ServiceBook {
+            schema_version: SERVICE_SCHEMA_VERSION,
+            services: self.services()?,
+        };
+        book.validate()?;
+        Ok(book)
+    }
+
+    fn save_service_book(&self, book: ServiceBook) -> Result<()> {
+        book.validate()?;
+        let mut services = book.services;
+        services.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+        let book = ServiceBook {
+            schema_version: SERVICE_SCHEMA_VERSION,
+            services,
+        };
+        let body = toml::to_string_pretty(&book)?;
+        atomic_write(&self.paths.services_file(), &body)
     }
 
     // -- core.toml（生成物） -------------------------------------------------

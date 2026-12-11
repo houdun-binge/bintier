@@ -8,6 +8,7 @@
 
 import type {
   AddServerInput,
+  AddServiceInput,
   AppEvent,
   CreateInstanceInput,
   DashboardView,
@@ -28,12 +29,14 @@ import type {
   RemoteKernelView,
   RouteInfo,
   ServerView,
+  ServiceView,
   SettingsView,
   ShareLinkView,
   SystemView,
   TopologyView,
   UpdateInstanceInput,
   UpdateServerInput,
+  UpdateServiceInput,
   UpdateSettingsInput,
   UpsertNetworkInput,
   VerifyView,
@@ -127,6 +130,16 @@ export const api = {
     call<ServerView[]>('update_server', { serverId, input }),
   /** 按 id 删除服务器节点，返回刷新后的整张列表。 */
   removeServer: (serverId: string) => call<ServerView[]>('remove_server', { serverId }),
+  /** 全部服务（虚拟网内端点书签）。 */
+  listServices: () => call<ServiceView[]>('list_services'),
+  addService: (input: AddServiceInput) => call<ServiceView[]>('add_service', { input }),
+  updateService: (serviceId: string, input: UpdateServiceInput) =>
+    call<ServiceView[]>('update_service', { serviceId, input }),
+  removeService: (serviceId: string) => call<ServiceView[]>('remove_service', { serviceId }),
+  /** 用系统客户端打开服务，返回一句结果说明。 */
+  openService: (serviceId: string) => call<string>('open_service', { serviceId }),
+  /** 「复制地址」的文本（与打开逻辑同源）。 */
+  serviceCopyText: (serviceId: string) => call<string>('service_copy_text', { serviceId }),
   /** 清掉指向已删除实例的事件；活实例的历史不动。 */
   purgeEvents: () => call<PurgeEventsView>('purge_events'),
   listInstances: () => call<InstanceView[]>('list_instances'),

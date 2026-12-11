@@ -9,7 +9,7 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
                                                     错误统一为 IpcError{code,message,hint,detail}
 ```
 
-- 名字表：`bin_ipc::COMMANDS`（33 条；桌面壳另有 `dispatch_cmd` / `hide_main_window` / `quit_and_stop_all` 3 条壳内命令不在表中）
+- 名字表：`bin_ipc::COMMANDS`（37 条；桌面壳另有 `dispatch_cmd` / `restart_elevated` / `open_service` / `service_copy_text` / `hide_main_window` / `quit_and_stop_all` 等壳内命令不在表中）
 - JSON 路由：`bin_ipc::dispatch(backend, name, args)`
 - Tauri 薄壳：`crates/bintier-desktop/src/commands.rs`（1–3 行/条，只做类型映射）
 - CLI 入口：`bintier-cli ipc call <name> '<json>'`（走 `dispatch`，与前端同一条路径）
@@ -37,6 +37,10 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
 | `add_server` | `input: AddServerInput` | `ServerView[]`（整表） | `B1005` |
 | `update_server` | `serverId` + `input: UpdateServerInput` | `ServerView[]`（整表） | `B1005` |
 | `remove_server` | `serverId` | `ServerView[]`（整表） | — |
+| `list_services` | — | `ServiceView[]` | — |
+| `add_service` | `input: AddServiceInput` | `ServiceView[]`（整表） | `B1005` |
+| `update_service` | `serviceId` + `input: UpdateServiceInput` | `ServiceView[]`（整表） | `B1005` |
+| `remove_service` | `serviceId` | `ServiceView[]`（整表） | — |
 | `purge_events` | — | `PurgeEventsView` | — |
 | `list_instances` | — | `InstanceView[]` | — |
 | `get_instance` | `instanceId` | `InstanceView` | `B1004` |
