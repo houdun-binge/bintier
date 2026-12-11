@@ -271,22 +271,9 @@ fun NetworksScreen(
             Spacer(Modifier.height(10.dp))
         }
 
-        Surface(
-            color = Color.Transparent,
-            shape = RoundedCornerShape(28.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Divider),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { importing = true },
-        ) {
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("+", fontSize = 20.sp, color = Accent)
-                Spacer(Modifier.width(12.dp))
-                Text("导入网络", style = MaterialTheme.typography.titleMedium, color = Accent)
-            }
-        }
+        GhostButton("导入网络") { importing = true }
         Spacer(Modifier.height(10.dp))
-        GhostButton("+ 新建网络") { EtState.showNewNetwork = true }
+        GhostButton("新建网络") { EtState.showNewNetwork = true }
 
         Spacer(Modifier.height(24.dp))
         SectionLabel("成员")
@@ -314,7 +301,7 @@ fun NetworksScreen(
             color = TextSecondary,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
-        GhostButton("+ 添加成员") { addingMember = true }
+        GhostButton("添加成员") { addingMember = true }
 
         if (addingMember) {
             TwoFieldDialog(
@@ -415,7 +402,7 @@ fun ServicesScreen(modifier: Modifier, onOpenUrl: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(6.dp))
-        GhostButton("+ 添加服务") { adding = true }
+        GhostButton("添加服务") { adding = true }
     }
 
     if (adding) {
@@ -479,7 +466,7 @@ fun ServersScreen(modifier: Modifier) {
             }
         }
         Spacer(Modifier.height(6.dp))
-        GhostButton("+ 添加地址") { adding = true }
+        GhostButton("添加地址") { adding = true }
     }
 
     if (adding) {
@@ -626,6 +613,8 @@ private fun GhostButton(text: String, onClick: () -> Unit) {
             .clickable(onClick = onClick),
     ) {
         Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("+", fontSize = 20.sp, color = Accent)
+            Spacer(Modifier.width(12.dp))
             Text(text, style = MaterialTheme.typography.titleMedium, color = Accent)
         }
     }
