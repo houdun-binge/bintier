@@ -121,6 +121,7 @@ fn main() {
             commands::export_diagnostics,
             commands::open_diagnostics_dir,
             commands::open_logs_dir,
+            commands::open_releases_page,
             commands::get_instance,
             commands::preflight_instance,
             commands::instance_dir_path,
