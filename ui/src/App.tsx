@@ -66,6 +66,8 @@ export default function App() {
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
+  /** 启动时查到的新版本：点横幅进设置页时直接拿它渲染卡片，不用再查一次网。 */
+  const [knownUpdate, setKnownUpdate] = useState<{ version: string; notes: string; at: string } | null>(null);
 
   const [ticks, setTicks] = useState<MetricsTick[]>([]);
   const [rate, setRate] = useState({ tx_bps: 0, rx_bps: 0 });
@@ -151,6 +153,8 @@ export default function App() {
         .then((on) => (on ? checkForUpdate() : null))
         .then((found) => {
           if (!found || cancelled) return;
+          const at = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+          setKnownUpdate({ version: found.version, notes: found.notes, at });
           setBanner((prev) =>
             prev?.kind === 'error'
               ? prev
@@ -809,7 +813,7 @@ export default function App() {
       )}
 
       {view === 'settings' ? (
-        <SettingsView system={system} />
+        <SettingsView system={system} knownUpdate={knownUpdate} />
       ) : view === 'kernels' ? (
         <KernelCenterView />
       ) : view === 'services' ? (
