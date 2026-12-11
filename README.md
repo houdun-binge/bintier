@@ -134,12 +134,10 @@ TUN 组网需要管理员权限。未提权时点 TUN 实例的「启动」会�
 
 ## 推送
 
-```bash
-git pushall   # 并行推 Gitee(origin) + GitHub(github)，已同步的远端直接跳过
-```
+- 日常：`git push`（Gitee，约 0.5 秒）
+- 阶段完成：`git push github master`（SSH 443，约 4 秒）
 
-脚本在 `scripts/push-all.ps1`。GitHub 单次 SSH 握手约 3–4 秒，工作节奏里可以只在
-阶段完成时推 GitHub；Gitee 单推不到 1 秒，日常可以用 `git push`。
+GitHub 单次 SSH 握手约 3–4 秒，仓库本身很小；不要在每次小改动后都推 GitHub。
 
 ```bash
 cargo test --workspace --offline
