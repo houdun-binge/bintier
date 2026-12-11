@@ -12,6 +12,7 @@ pub mod render;
 pub mod schema;
 pub mod secrets;
 pub mod server;
+pub mod service;
 pub mod store;
 pub mod time;
 
@@ -24,6 +25,10 @@ pub use paths::BinPaths;
 pub use render::{build_core_toml, CoreDoc};
 pub use server::{
     validate_server_addr, validate_server_name, ServerBook, ServerProfile, SERVER_SCHEMA_VERSION,
+};
+pub use service::{
+    validate_host, validate_service_name, ServiceBook, ServiceKind, ServiceProfile,
+    SERVICE_SCHEMA_VERSION,
 };
 pub use schema::{
     AdvancedFlags, GlobalConfig, InstanceConfig, InstanceKind, KernelChannel, ListenersSection,

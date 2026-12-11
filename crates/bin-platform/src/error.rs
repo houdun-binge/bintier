@@ -10,6 +10,10 @@ pub enum PlatformError {
     #[error("autostart error: {0}")]
     Autostart(String),
 
+    /// 打开外部客户端失败（exe 不存在、系统拒绝等）。
+    #[error("open service error: {0}")]
+    Open(String),
+
     #[error("unsupported on this platform: {0}")]
     NotSupported(&'static str),
 }

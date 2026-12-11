@@ -7,10 +7,12 @@ pub mod autostart;
 pub mod error;
 pub mod job;
 pub mod net;
+pub mod open;
 pub mod privilege;
 
 pub use autostart::set_auto_start;
 pub use error::{PlatformError, Result};
 pub use job::{is_pid_alive, terminate_pid, ProcessJob};
 pub use net::{first_free_port, port_bindable};
+pub use open::{open_service, service_clipboard_text};
 pub use privilege::{is_elevated, relaunch_elevated, relaunch_elevated_with_args, require_elevated};

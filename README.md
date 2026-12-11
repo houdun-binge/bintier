@@ -134,8 +134,7 @@ TUN 组网需要管理员权限。未提权时点 TUN 实例的「启动」会�
 
 ```bash
 cargo test --workspace --offline
-# 222 passed / 0 failed（8 个套件：bin-config 39 / bin-ipc 72 / bin-state 26 /
-# bin-rpc 21 / bin-kernel 28 / bin-process 15 / bin-instance 14 / bin-platform 7）
+# 250 passed / 0 failed（17 个测试目标；含服务档案、分享链接与提权参数的新用例）
 
 cd crates/bintier-desktop && ./build-msvc.sh test --offline
 # 11 passed / 0 failed（桌面壳：命令名规范、托盘菜单/提示语、故障通知文案、单实例参数）
@@ -158,6 +157,7 @@ cd ui && npx tsc --noEmit
 - **内核**：随包自带 2.6.4（`kernel/` 目录，启动自动导入）；支持在线下载其他版本（GitHub Releases，自动走系统代理）与本地导入；多内核共存，实例可各自指定版本；版本探测 + SHA256 校验
 - **拓扑 / 流量**：实时节点图（本机 / 其他用户 / 服务器，虚拟 IP 与延迟）；1Hz 采样曲线，标注数据来源
 - **高级设置**：传输协议、P2P、性能与系统、网络服务、安全模式 5 组，逐键映射内核 2.6.4 真实键位（含 `[secure_mode]` 段）
+- **服务**：把进网后常用的入口存成书签（HTTP/HTTPS、远程桌面、SSH、共享文件夹）；「打开」调用系统客户端，不改内核配置
 - **托盘**：关窗收进托盘，组网不中断；顶栏电源按钮或托盘右键退出
 
 ## 已知限制

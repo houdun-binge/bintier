@@ -12,11 +12,12 @@ use tauri::{Emitter, Manager, State};
 
 use bin_config::ListenersSection;
 use bin_ipc::{
-    AddServerInput, CreateInstanceInput, DashboardView, DownloadKernelInput, ImportKernelInput,
-    InstanceDetailView, InstanceView, IpcError, KernelProgress, KernelView, LogTail, MetricsView,
-    NetworkView, NodeView, PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView,
-    ServerView, SettingsView, ShareLinkView, SystemView, TopologyView, UpdateInstanceInput,
-    UpdateServerInput, UpdateSettingsInput, UpsertNetworkInput, VerifyView,
+    AddServerInput, AddServiceInput, CreateInstanceInput, DashboardView, DownloadKernelInput,
+    ImportKernelInput, InstanceDetailView, InstanceView, IpcError, KernelProgress, KernelView,
+    LogTail, MetricsView, NetworkView, NodeView, PreflightReport, PurgeEventsView,
+    RemoteKernelView, RoutesView, ServerView, ServiceView, SettingsView, ShareLinkView, SystemView,
+    TopologyView, UpdateInstanceInput, UpdateServerInput, UpdateServiceInput, UpdateSettingsInput,
+    UpsertNetworkInput, VerifyView,
 };
 
 use crate::AppState;
@@ -71,6 +72,65 @@ pub fn share_instance(
 #[tauri::command]
 pub fn listener_defaults() -> ListenersSection {
     bin_ipc::default_listeners()
+}
+
+/// 全部服务：档案 + 目标实例的现名与运行状态。
+#[tauri::command]
+pub fn list_services(state: State<'_, AppState>) -> Result<Vec<ServiceView>, IpcError> {
+    state.backend.services()
+}
+
+#[tauri::command]
+pub fn add_service(
+    state: State<'_, AppState>,
+    input: AddServiceInput,
+) -> Result<Vec<ServiceView>, IpcError> {
+    state.backend.add_service(input)
+}
+
+#[tauri::command]
+pub fn update_service(
+    state: State<'_, AppState>,
+    service_id: String,
+    input: UpdateServiceInput,
+) -> Result<Vec<ServiceView>, IpcError> {
+    state.backend.update_service(&service_id, input)
+}
+
+#[tauri::command]
+pub fn remove_service(
+    state: State<'_, AppState>,
+    service_id: String,
+) -> Result<Vec<ServiceView>, IpcError> {
+    state.backend.remove_service(&service_id)
+}
+
+/// 用系统自带客户端打开服务（浏览器 / mstsc / ssh / 资源管理器）。
+///
+/// 「拉起进程」属于平台层，这里只取档案再转交 `bin_platform::open_service`。
+#[tauri::command]
+pub fn open_service(
+    state: State<'_, AppState>,
+    service_id: String,
+) -> Result<String, IpcError> {
+    let s = state.backend.service(&service_id)?;
+    bin_platform::open_service(s.kind.as_str(), &s.host, s.port, &s.username)
+        .map_err(|e| IpcError::internal(e.to_string()))
+}
+
+/// 「复制地址」的文本：与打开逻辑共用同一份拼装规则。
+#[tauri::command]
+pub fn service_copy_text(
+    state: State<'_, AppState>,
+    service_id: String,
+) -> Result<String, IpcError> {
+    let s = state.backend.service(&service_id)?;
+    Ok(bin_platform::service_clipboard_text(
+        s.kind.as_str(),
+        &s.host,
+        s.port,
+        &s.username,
+    ))
 }
 
 /// 总览页聚合。一次调用覆盖所有实例，避免前端 3N 次调用。

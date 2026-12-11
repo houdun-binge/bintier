@@ -4,6 +4,7 @@ import { api, asIpcError, errorCode, errorText, getBridge } from './api';
 import { InstanceList } from './components/InstanceList';
 import { InstanceDialog } from './components/InstanceDialog';
 import { KernelCenterView } from './views/KernelCenterView';
+import { ServicesView } from './views/ServicesView';
 import { SettingsView } from './views/SettingsView';
 import { ServerDialog } from './components/ServerDialog';
 import { ShareDialog } from './components/ShareDialog';
@@ -44,7 +45,7 @@ export default function App() {
   const [instances, setInstances] = useState<InstanceView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** 两级视图：总览（默认）↔ 详情（三栏，沿用原布局）。 */
-  const [view, setView] = useState<'dashboard' | 'detail' | 'kernels' | 'settings'>(
+  const [view, setView] = useState<'dashboard' | 'detail' | 'kernels' | 'services' | 'settings'>(
     'dashboard',
   );
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -608,6 +609,13 @@ export default function App() {
               内核
             </button>
             <button
+              className={view === 'services' ? 'is-on' : ''}
+              onClick={() => setView('services')}
+              title="服务：进网后可访问的网页、远程桌面与 SSH"
+            >
+              服务
+            </button>
+            <button
               className={view === 'settings' ? 'is-on' : ''}
               onClick={() => setView('settings')}
               title="设置：开机自启、启动恢复、日志保留与环境信息"
@@ -690,6 +698,8 @@ export default function App() {
         <SettingsView system={system} />
       ) : view === 'kernels' ? (
         <KernelCenterView />
+      ) : view === 'services' ? (
+        <ServicesView instances={instances} />
       ) : view === 'dashboard' ? (
         <DashboardView
           data={dashboard}

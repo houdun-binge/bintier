@@ -26,12 +26,13 @@ use bin_state::{
 use serde::{Deserialize, Serialize};
 
 use crate::dto::{
-    AddServerInput, CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals,
-    DashboardView, DownloadKernelInput, ImportKernelInput, InstanceDetailView, InstanceView,
-    KernelView, LogTail, MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue,
-    PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, RunningView, ServerView,
-    SettingsView, ShareLinkView, SystemView, TimelineEntry, TopologyView, UpdateInstanceInput,
-    UpdateServerInput, UpdateSettingsInput, UpsertNetworkInput, VerifyView,
+    AddServerInput, AddServiceInput, CreateInstanceInput, DashboardInstance, DashboardSampling,
+    DashboardTotals, DashboardView, DownloadKernelInput, ImportKernelInput, InstanceDetailView,
+    InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NetworkView, NodeView,
+    PreflightIssue, PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, RunningView,
+    ServerView, ServiceView, SettingsView, ShareLinkView, SystemView, TimelineEntry, TopologyView,
+    UpdateInstanceInput, UpdateServerInput, UpdateServiceInput, UpdateSettingsInput,
+    UpsertNetworkInput, VerifyView,
 };
 use crate::error::{code, IpcError};
 use crate::events::AppEvent;
@@ -1083,6 +1084,91 @@ impl Backend {
         Ok(servers_of(&inner))
     }
 
+    // -- 服务 ---------------------------------------------------------------
+
+    /// 全部服务（按名字排序），带目标实例的名字与运行状态。
+    pub fn services(&self) -> Result<Vec<ServiceView>, IpcError> {
+        let inner = self.lock();
+        services_of(&inner)
+    }
+
+    /// 按 id 取一条服务档案，给「打开」命令用。
+    pub fn service(&self, service_id: &str) -> Result<bin_config::ServiceProfile, IpcError> {
+        let inner = self.lock();
+        inner
+            .mgr
+            .store()
+            .service(service_id)
+            .map_err(IpcError::from)?
+            .ok_or_else(|| IpcError::bad_input("服务不存在", "可能已被删除，刷新列表后重试"))
+    }
+
+    /// 新增服务，返回刷新后的整张列表。
+    pub fn add_service(&self, input: AddServiceInput) -> Result<Vec<ServiceView>, IpcError> {
+        let inner = self.lock();
+        if input.name.trim().is_empty() {
+            return Err(IpcError::bad_input(
+                "服务名不能为空",
+                "起个能认出来的名字，例如「NAS 管理页」",
+            ));
+        }
+        inner
+            .mgr
+            .store()
+            .add_service(
+                &input.name,
+                input.kind,
+                &input.instance_id,
+                &input.host,
+                input.port,
+                &input.username,
+                &input.note,
+            )
+            .map_err(service_input_error)?;
+        services_of(&inner)
+    }
+
+    /// 按 id 全量更新服务，返回刷新后的整张列表。
+    pub fn update_service(
+        &self,
+        service_id: &str,
+        input: UpdateServiceInput,
+    ) -> Result<Vec<ServiceView>, IpcError> {
+        let inner = self.lock();
+        if input.name.trim().is_empty() {
+            return Err(IpcError::bad_input(
+                "服务名不能为空",
+                "起个能认出来的名字，例如「NAS 管理页」",
+            ));
+        }
+        inner
+            .mgr
+            .store()
+            .update_service(
+                service_id,
+                &input.name,
+                input.kind,
+                &input.instance_id,
+                &input.host,
+                input.port,
+                &input.username,
+                &input.note,
+            )
+            .map_err(service_input_error)?;
+        services_of(&inner)
+    }
+
+    /// 按 id 删除服务，返回刷新后的整张列表。
+    pub fn remove_service(&self, service_id: &str) -> Result<Vec<ServiceView>, IpcError> {
+        let inner = self.lock();
+        inner
+            .mgr
+            .store()
+            .delete_service(service_id)
+            .map_err(service_input_error)?;
+        services_of(&inner)
+    }
+
     pub fn log_tail(&self, id: &str, lines: Option<usize>) -> Result<LogTail, IpcError> {
         let inner = self.lock();
         let cfg = inner.mgr.get(id).map_err(IpcError::from)?;
@@ -1894,6 +1980,69 @@ fn servers_of(inner: &Inner) -> Vec<ServerView> {
             updated_at: s.updated_at,
         })
         .collect()
+}
+
+/// 服务列表：档案 + 目标实例的现名与运行状态。
+fn services_of(inner: &Inner) -> Result<Vec<ServiceView>, IpcError> {
+    let profiles = inner.mgr.store().services().map_err(IpcError::from)?;
+    let configs = inner.mgr.list().map_err(IpcError::from)?;
+    Ok(profiles
+        .into_iter()
+        .map(|s| {
+            let cfg = configs.iter().find(|c| c.id == s.instance_id);
+            let running = cfg
+                .and_then(|c| inner.mgr.status(&c.id).ok())
+                .map(|st| st.state == InstanceState::Running)
+                .unwrap_or(false);
+            let address = s.address();
+            ServiceView {
+                id: s.id,
+                name: s.name,
+                kind: s.kind,
+                instance_id: s.instance_id,
+                instance_name: cfg.map(|c| c.name.clone()).unwrap_or_default(),
+                instance_running: running,
+                host: s.host,
+                port: s.port,
+                username: s.username,
+                note: s.note,
+                address,
+                created_at: s.created_at,
+                updated_at: s.updated_at,
+            }
+        })
+        .collect())
+}
+
+/// 服务档案校验错误 → 给人看的一句话。
+fn service_input_error(e: bin_config::ConfigError) -> IpcError {
+    match e {
+        bin_config::ConfigError::Validation { field, .. } => {
+            let (message, hint) = match field {
+                "service.name" => (
+                    "服务名不能为空、不能带首尾空格，最长 64 个字符",
+                    "重名也会被拦：起个和现有条目不一样的名字",
+                ),
+                "service.instance_id" => (
+                    "要先选一个实例",
+                    "服务通过这个实例进入虚拟网；实例删了也能先保存，但打不开",
+                ),
+                "service.host" => (
+                    "主机只填虚拟 IP 或主机名",
+                    "不要带 http://、端口或斜杠，端口写在单独的「端口」框里",
+                ),
+                "service.port" => ("端口要在 1–65535 之间", "HTTP 80、HTTPS 443、RDP 3389、SSH 22"),
+                "service.username" => (
+                    "登录名只能用字母、数字、点、下划线和连字符",
+                    "SSH / RDP 用；不需要登录名就留空",
+                ),
+                "service.note" => ("备注最多 200 字", "删掉一些再保存"),
+                _ => ("服务档案不合法", "检查名称、主机与端口后重试"),
+            };
+            IpcError::bad_input(message, hint)
+        }
+        other => IpcError::from(other),
+    }
 }
 
 /// 服务器档案校验错误 → 给人看的一句话。

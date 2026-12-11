@@ -506,6 +506,42 @@ export interface UpdateServerInput {
   note: string;
 }
 
+/** 服务的打开方式；`custom` 只复制地址，不自动打开。 */
+export type ServiceKind = 'http' | 'https' | 'rdp' | 'ssh' | 'smb' | 'custom';
+
+/** 一条服务：虚拟网内某个可访问端点的书签。 */
+export interface ServiceView {
+  id: string;
+  name: string;
+  kind: ServiceKind;
+  /** 通过哪个实例进入这个网络；实例删了档案保留。 */
+  instance_id: string;
+  /** 目标实例现名；空串表示实例已删除。 */
+  instance_name: string;
+  instance_running: boolean;
+  host: string;
+  port: number;
+  username: string;
+  note: string;
+  /** 展示用 `host:port`（custom 且端口 0 时只有 host）。 */
+  address: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 新增 / 更新服务（更新为全量替换）。 */
+export interface AddServiceInput {
+  name: string;
+  kind: ServiceKind;
+  instanceId: string;
+  host: string;
+  port: number;
+  username: string;
+  note: string;
+}
+
+export type UpdateServiceInput = AddServiceInput;
+
 export type TimelineLevel = 'info' | 'warn' | 'error';
 export type TimelineKind = 'lifecycle' | 'fault' | 'system';
 

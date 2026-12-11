@@ -36,6 +36,10 @@ pub const COMMANDS: &[&str] = &[
     "add_server",
     "update_server",
     "remove_server",
+    "list_services",
+    "add_service",
+    "update_service",
+    "remove_service",
     "listener_defaults",
     "list_instances",
     "get_instance",
@@ -84,6 +88,10 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
         "add_server" => out(backend.add_server(req(&args, "input")?)?),
         "update_server" => out(backend.update_server(&req_str(&args, "serverId")?, req(&args, "input")?)?),
         "remove_server" => out(backend.remove_server(&req_str(&args, "serverId")?)?),
+        "list_services" => out(backend.services()?),
+        "add_service" => out(backend.add_service(req(&args, "input")?)?),
+        "update_service" => out(backend.update_service(&req_str(&args, "serviceId")?, req(&args, "input")?)?),
+        "remove_service" => out(backend.remove_service(&req_str(&args, "serviceId")?)?),
 
         // -- 实例查询 -----------------------------------------------------
         "list_instances" => out(backend.list_instances()?),

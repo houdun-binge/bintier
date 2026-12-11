@@ -16,6 +16,7 @@ import type {
   NodeInfo,
   RouteInfo,
   ServerView,
+  ServiceView,
   SettingsView,
   TopologyView,
 } from './types';
@@ -306,6 +307,66 @@ export function createMockBridge() {
   const sortServers = () =>
     mockServers.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 
+  /** 服务书签（demo：三个最常见的形态）。 */
+  let mockServices: ServiceView[] = [
+    {
+      id: 'svc-demo-1',
+      name: '家里 NAS 管理页',
+      kind: 'http',
+      instance_id: 'inst-home',
+      instance_name: 'home-lan',
+      instance_running: true,
+      host: '10.126.126.5',
+      port: 5000,
+      username: '',
+      note: '群晖 DSM，进虚拟网后浏览器直接开',
+      address: '10.126.126.5:5000',
+      created_at: '2026-12-10T08:10:00Z',
+      updated_at: '2026-12-10T08:10:00Z',
+    },
+    {
+      id: 'svc-demo-2',
+      name: '办公室 Windows',
+      kind: 'rdp',
+      instance_id: 'inst-home',
+      instance_name: 'home-lan',
+      instance_running: true,
+      host: '10.126.126.20',
+      port: 3389,
+      username: 'ops',
+      note: '远程桌面，走 mstsc',
+      address: '10.126.126.20:3389',
+      created_at: '2026-12-10T08:12:00Z',
+      updated_at: '2026-12-10T08:12:00Z',
+    },
+    {
+      id: 'svc-demo-3',
+      name: '开发机 SSH',
+      kind: 'ssh',
+      instance_id: 'inst-game',
+      instance_name: 'game-relay',
+      instance_running: false,
+      host: '10.126.126.31',
+      port: 22,
+      username: 'dev',
+      note: '实例停了要先启动',
+      address: '10.126.126.31:22',
+      created_at: '2026-12-10T08:14:00Z',
+      updated_at: '2026-12-10T08:14:00Z',
+    },
+  ];
+  const sortServices = () =>
+    mockServices.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const svcAddress = (host: string, port: number) => (port === 0 ? host : `${host}:${port}`);
+  const svcCopyText = (s: ServiceView): string => {
+    if (s.kind === 'http') return `http://${s.address}`;
+    if (s.kind === 'https') return `https://${s.address}`;
+    if (s.kind === 'smb') return `\\\\${s.host}`;
+    if (s.kind === 'ssh')
+      return `ssh -p ${s.port} ${s.username ? `${s.username}@${s.host}` : s.host}`;
+    return s.address;
+  };
+
   /** 全局设置只活在内存里；DEMO 重启后回到默认值。 */
   let mockSettings: SettingsView = {
     auto_start: false,
@@ -428,6 +489,99 @@ export function createMockBridge() {
         if (!mockServers.some((s) => s.id === id)) throw new Error('B0001: 服务器不存在');
         mockServers = mockServers.filter((s) => s.id !== id);
         return [...mockServers] as unknown as T;
+      }
+
+      case 'list_services':
+        return [...mockServices] as unknown as T;
+
+      case 'add_service': {
+        const input = (args?.input ?? {}) as {
+          name?: string;
+          kind?: ServiceView['kind'];
+          instanceId?: string;
+          host?: string;
+          port?: number;
+          username?: string;
+          note?: string;
+        };
+        const name = (input.name ?? '').trim();
+        const host = (input.host ?? '').trim();
+        if (!name) throw new Error('B0001: 服务名不能为空');
+        if (!host) throw new Error('B0001: 主机不能为空');
+        if (mockServices.some((s) => s.name === name)) throw new Error('B0001: 同名服务已存在');
+        const now = new Date().toISOString();
+        const port = Number(input.port ?? 0);
+        const inst = instances.find((i) => i.id === input.instanceId);
+        mockServices.push({
+          id: `svc-${Math.random().toString(36).slice(2, 10)}`,
+          name,
+          kind: input.kind ?? 'http',
+          instance_id: input.instanceId ?? '',
+          instance_name: inst?.name ?? '',
+          instance_running: inst?.status.state === 'running',
+          host,
+          port,
+          username: (input.username ?? '').trim(),
+          note: (input.note ?? '').trim(),
+          address: svcAddress(host, port),
+          created_at: now,
+          updated_at: now,
+        });
+        sortServices();
+        return [...mockServices] as unknown as T;
+      }
+
+      case 'update_service': {
+        const id = (args?.serviceId ?? '') as string;
+        const input = (args?.input ?? {}) as {
+          name?: string;
+          kind?: ServiceView['kind'];
+          instanceId?: string;
+          host?: string;
+          port?: number;
+          username?: string;
+          note?: string;
+        };
+        const found = mockServices.find((s) => s.id === id);
+        if (!found) throw new Error('B0001: 服务不存在');
+        const name = (input.name ?? '').trim();
+        if (mockServices.some((s) => s.id !== id && s.name === name))
+          throw new Error('B0001: 同名服务已存在');
+        const inst = instances.find((i) => i.id === input.instanceId);
+        found.name = name;
+        found.kind = input.kind ?? found.kind;
+        found.instance_id = input.instanceId ?? found.instance_id;
+        found.instance_name = inst?.name ?? '';
+        found.instance_running = inst?.status.state === 'running';
+        found.host = (input.host ?? '').trim();
+        found.port = Number(input.port ?? 0);
+        found.username = (input.username ?? '').trim();
+        found.note = (input.note ?? '').trim();
+        found.address = svcAddress(found.host, found.port);
+        found.updated_at = new Date().toISOString();
+        sortServices();
+        return [...mockServices] as unknown as T;
+      }
+
+      case 'remove_service': {
+        const id = (args?.serviceId ?? '') as string;
+        if (!mockServices.some((s) => s.id === id)) throw new Error('B0001: 服务不存在');
+        mockServices = mockServices.filter((s) => s.id !== id);
+        return [...mockServices] as unknown as T;
+      }
+
+      case 'open_service': {
+        const id = (args?.serviceId ?? '') as string;
+        const s = mockServices.find((x) => x.id === id);
+        if (!s) throw new Error('B0001: 服务不存在');
+        return `DEMO：不会真的打开 ${s.address}` as unknown as T;
+      }
+
+      case 'service_copy_text': {
+        const id = (args?.serviceId ?? '') as string;
+        const s = mockServices.find((x) => x.id === id);
+        if (!s) throw new Error('B0001: 服务不存在');
+        return svcCopyText(s) as unknown as T;
       }
 
       case 'purge_events':

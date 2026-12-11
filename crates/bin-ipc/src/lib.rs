@@ -24,12 +24,13 @@ pub use collector::{
 };
 pub use dispatch::{dispatch, dispatch_str, COMMANDS};
 pub use dto::{
-    AddServerInput, CreateInstanceInput, DashboardInstance, DashboardSampling, DashboardTotals,
-    DashboardView, DownloadKernelInput, ImportKernelInput, InstanceDetailView, InstanceView,
-    KernelView, LogTail, MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue,
-    PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, RunningView, ServerView,
-    SettingsView, ShareLinkView, SystemView, TimelineEntry, TopologyView, UpdateInstanceInput,
-    UpdateServerInput, UpdateSettingsInput, UpsertNetworkInput, VerifyView,
+    AddServerInput, AddServiceInput, CreateInstanceInput, DashboardInstance, DashboardSampling,
+    DashboardTotals, DashboardView, DownloadKernelInput, ImportKernelInput, InstanceDetailView,
+    InstanceView, KernelView, LogTail, MetricsSample, MetricsView, NetworkView, NodeView,
+    PreflightIssue, PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, RunningView,
+    ServerView, ServiceView, SettingsView, ShareLinkView, SystemView, TimelineEntry, TopologyView,
+    UpdateInstanceInput, UpdateServerInput, UpdateServiceInput, UpdateSettingsInput,
+    UpsertNetworkInput, VerifyView,
 };
 pub use error::{code, IpcError};
 pub use events::{AppEvent, EVENT_CHANNEL};
