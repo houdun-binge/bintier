@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 
 import { api, errorText } from '../api';
 import type { InstanceView, ShareLinkView } from '../types';
@@ -27,6 +28,21 @@ export function ShareDialog({ instance, onClose }: Props) {
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const linkRef = useRef<HTMLTextAreaElement>(null);
+  const qrRef = useRef<HTMLCanvasElement>(null);
+
+  // 手机扫一下比复制粘贴顺手：二维码内容就是同一条 bin:// 链接。
+  useEffect(() => {
+    const canvas = qrRef.current;
+    const text = link?.link;
+    if (!canvas || !text) return;
+    void QRCode.toCanvas(canvas, text, {
+      width: 168,
+      margin: 1,
+      color: { dark: '#000000', light: '#ffffff' },
+    }).catch(() => {
+      /* 画不出来就只留链接，不影响复制 */
+    });
+  }, [link?.link]);
 
   useEffect(() => {
     let alive = true;
@@ -139,6 +155,18 @@ export function ShareDialog({ instance, onClose }: Props) {
               onFocus={(e) => e.currentTarget.select()}
             />
           </div>
+
+          {link?.link && (
+            <div className="share-qr">
+              <canvas ref={qrRef} width={168} height={168} />
+              <div className="share-qr-text">
+                <span>手机扫码加入</span>
+                <span className="dim small">
+                  用手机相机对着二维码扫，会直接用 BinTier 打开并导入；也可以把上面的链接发过去。
+                </span>
+              </div>
+            </div>
+          )}
 
           {err && <div className="banner banner-error">{err}</div>}
 

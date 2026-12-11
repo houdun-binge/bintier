@@ -2719,6 +2719,30 @@ button.primary:hover:not(:disabled) {
   border-radius: 10px;
 }
 
+/* 扫码区：白底保证任何主题下都能被相机识别 */
+.share-qr {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.share-qr canvas {
+  flex: 0 0 auto;
+  border-radius: 6px;
+  background: #ffffff;
+}
+
+.share-qr-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.6;
+}
+
 .share-link-head {
   display: flex;
   align-items: center;
