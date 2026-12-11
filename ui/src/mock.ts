@@ -9,6 +9,7 @@
 // （`import()` 会在 Tauri 分支里被摇掉）。
 
 import type {
+  AclRuleView,
   AppEvent,
   InstanceView,
   KernelProgress,
@@ -367,6 +368,68 @@ export function createMockBridge() {
     return s.address;
   };
 
+  /** ACL 规则（demo：两条启用、一条停用）。 */
+  let mockAcl: AclRuleView[] = [
+    {
+      id: 'acl-demo-1',
+      name: '允许办公室访问 NAS',
+      enabled: true,
+      action: 'allow',
+      direction: 'in',
+      protocol: 'tcp',
+      local_port: 5000,
+      remote_cidr: '10.126.126.0/24',
+      note: '只放行虚拟网内的管理页',
+      port_label: 'tcp/5000',
+      created_at: '2026-12-10T08:20:00Z',
+      updated_at: '2026-12-10T08:20:00Z',
+    },
+    {
+      id: 'acl-demo-2',
+      name: '阻止访客访问远程桌面',
+      enabled: true,
+      action: 'block',
+      direction: 'in',
+      protocol: 'tcp',
+      local_port: 3389,
+      remote_cidr: '10.126.126.0/24',
+      note: '只允许本机在局域网内用 RDP',
+      port_label: 'tcp/3389',
+      created_at: '2026-12-10T08:22:00Z',
+      updated_at: '2026-12-10T08:22:00Z',
+    },
+    {
+      id: 'acl-demo-3',
+      name: '允许出站 SSH（未启用）',
+      enabled: false,
+      action: 'allow',
+      direction: 'out',
+      protocol: 'tcp',
+      local_port: 22,
+      remote_cidr: '10.126.126.0/24',
+      note: '',
+      port_label: 'tcp/22',
+      created_at: '2026-12-10T08:24:00Z',
+      updated_at: '2026-12-10T08:24:00Z',
+    },
+  ];
+  const sortAcl = () =>
+    mockAcl.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const aclScript = () =>
+    mockAcl
+      .filter((r) => r.enabled)
+      .map(
+        (r) =>
+          `New-NetFirewallRule -DisplayName 'BinTier ACL ${r.id}' -Direction ${
+            r.direction === 'in' ? 'Inbound' : 'Outbound'
+          } -Action ${r.action === 'allow' ? 'Allow' : 'Block'} -Protocol ${
+            r.protocol === 'any' ? 'Any' : r.protocol.toUpperCase()
+          }${r.protocol !== 'any' && r.local_port ? ` -LocalPort ${r.local_port}` : ''} -RemoteAddress ${
+            r.remote_cidr
+          } -Profile Any -Enabled True`,
+      )
+      .join('\n');
+
   /** 全局设置只活在内存里；DEMO 重启后回到默认值。 */
   let mockSettings: SettingsView = {
     auto_start: false,
@@ -583,6 +646,79 @@ export function createMockBridge() {
         if (!s) throw new Error('B0001: 服务不存在');
         return svcCopyText(s) as unknown as T;
       }
+
+      case 'list_acl_rules':
+        return [...mockAcl] as unknown as T;
+
+      case 'upsert_acl_rule': {
+        const id = (args?.ruleId ?? undefined) as string | undefined;
+        const input = (args?.input ?? {}) as {
+          name?: string;
+          enabled?: boolean;
+          action?: AclRuleView['action'];
+          direction?: AclRuleView['direction'];
+          protocol?: AclRuleView['protocol'];
+          localPort?: number | null;
+          remoteCidr?: string;
+          note?: string;
+        };
+        const name = (input.name ?? '').trim();
+        if (!name) throw new Error('B1005: 规则名不能为空');
+        if (mockAcl.some((r) => r.id !== id && r.name === name))
+          throw new Error('B1005: 同名规则已存在');
+        const found = id ? mockAcl.find((r) => r.id === id) : undefined;
+        if (id && !found) throw new Error('B1005: 规则不存在');
+        const protocol = input.protocol ?? 'tcp';
+        const localPort = protocol === 'any' ? null : (input.localPort ?? null);
+        const portLabel =
+          protocol === 'any' ? 'any' : `${protocol}/${localPort ?? '*'}`;
+        const now = new Date().toISOString();
+        if (found) {
+          found.name = name;
+          found.enabled = input.enabled ?? found.enabled;
+          found.action = input.action ?? found.action;
+          found.direction = input.direction ?? found.direction;
+          found.protocol = protocol;
+          found.local_port = localPort;
+          found.remote_cidr = (input.remoteCidr ?? found.remote_cidr).trim();
+          found.note = (input.note ?? '').trim();
+          found.port_label = portLabel;
+          found.updated_at = now;
+        } else {
+          mockAcl.push({
+            id: `acl-${Math.random().toString(36).slice(2, 10)}`,
+            name,
+            enabled: input.enabled ?? true,
+            action: input.action ?? 'allow',
+            direction: input.direction ?? 'in',
+            protocol,
+            local_port: localPort,
+            remote_cidr: (input.remoteCidr ?? '').trim(),
+            note: (input.note ?? '').trim(),
+            port_label: portLabel,
+            created_at: now,
+            updated_at: now,
+          });
+        }
+        sortAcl();
+        return [...mockAcl] as unknown as T;
+      }
+
+      case 'remove_acl_rule': {
+        const id = (args?.ruleId ?? '') as string;
+        if (!mockAcl.some((r) => r.id === id)) throw new Error('B1005: 规则不存在');
+        mockAcl = mockAcl.filter((r) => r.id !== id);
+        return [...mockAcl] as unknown as T;
+      }
+
+      case 'preview_acl':
+        return aclScript() as unknown as T;
+
+      case 'apply_acl':
+        return {
+          applied: mockAcl.filter((r) => r.enabled).length,
+          script: aclScript(),
+        } as unknown as T;
 
       case 'purge_events':
         return { removed: 0, kept: 0 } as T;

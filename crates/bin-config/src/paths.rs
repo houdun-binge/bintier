@@ -16,6 +16,8 @@ pub const NETWORKS_FILE: &str = "networks.bin.toml";
 pub const SERVERS_FILE: &str = "servers.bin.toml";
 /// 服务档案：虚拟网内可访问端点的书签（单文件，理由同网络档案）。
 pub const SERVICES_FILE: &str = "services.bin.toml";
+/// ACL 规则档案（本机防火墙代偿）。
+pub const ACL_FILE: &str = "acl.bin.toml";
 
 #[derive(Debug, Clone)]
 pub struct BinPaths {
@@ -62,6 +64,10 @@ impl BinPaths {
     /// 服务档案文件。
     pub fn services_file(&self) -> PathBuf {
         self.base.join(SERVICES_FILE)
+    }
+
+    pub fn acl_file(&self) -> PathBuf {
+        self.base.join(ACL_FILE)
     }
 
     /// 实例目录：`instances/<id>/`。

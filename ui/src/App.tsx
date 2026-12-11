@@ -4,6 +4,7 @@ import { api, asIpcError, errorCode, errorText, getBridge } from './api';
 import { InstanceList } from './components/InstanceList';
 import { InstanceDialog } from './components/InstanceDialog';
 import { KernelCenterView } from './views/KernelCenterView';
+import { AclView } from './views/AclView';
 import { ServicesView } from './views/ServicesView';
 import { SettingsView } from './views/SettingsView';
 import { ServerDialog } from './components/ServerDialog';
@@ -45,7 +46,9 @@ export default function App() {
   const [instances, setInstances] = useState<InstanceView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** 两级视图：总览（默认）↔ 详情（三栏，沿用原布局）。 */
-  const [view, setView] = useState<'dashboard' | 'detail' | 'kernels' | 'services' | 'settings'>(
+  const [view, setView] = useState<
+    'dashboard' | 'detail' | 'kernels' | 'services' | 'acl' | 'settings'
+  >(
     'dashboard',
   );
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -616,6 +619,13 @@ export default function App() {
               服务
             </button>
             <button
+              className={view === 'acl' ? 'is-on' : ''}
+              onClick={() => setView('acl')}
+              title="安全：用本机 Windows 防火墙限制谁能访问这台电脑"
+            >
+              安全
+            </button>
+            <button
               className={view === 'settings' ? 'is-on' : ''}
               onClick={() => setView('settings')}
               title="设置：开机自启、启动恢复、日志保留与环境信息"
@@ -700,6 +710,8 @@ export default function App() {
         <KernelCenterView />
       ) : view === 'services' ? (
         <ServicesView instances={instances} />
+      ) : view === 'acl' ? (
+        <AclView system={system} onRestartElevated={() => void restartElevated()} />
       ) : view === 'dashboard' ? (
         <DashboardView
           data={dashboard}

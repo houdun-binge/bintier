@@ -5,6 +5,7 @@
 
 pub mod autostart;
 pub mod error;
+pub mod firewall;
 pub mod job;
 pub mod net;
 pub mod open;
@@ -12,6 +13,7 @@ pub mod privilege;
 
 pub use autostart::set_auto_start;
 pub use error::{PlatformError, Result};
+pub use firewall::{apply_acl, build_script, AclSpec, RULE_PREFIX};
 pub use job::{is_pid_alive, terminate_pid, ProcessJob};
 pub use net::{first_free_port, port_bindable};
 pub use open::{open_service, service_clipboard_text};

@@ -542,6 +542,45 @@ export interface AddServiceInput {
 
 export type UpdateServiceInput = AddServiceInput;
 
+export type AclAction = 'allow' | 'block';
+export type AclDirection = 'in' | 'out';
+export type AclProtocol = 'tcp' | 'udp' | 'any';
+
+/** 一条 ACL 规则：本机 Windows 防火墙代偿，只影响这台电脑。 */
+export interface AclRuleView {
+  id: string;
+  name: string;
+  enabled: boolean;
+  action: AclAction;
+  direction: AclDirection;
+  protocol: AclProtocol;
+  local_port: number | null;
+  remote_cidr: string;
+  note: string;
+  /** `tcp/8080` / `udp/*` / `any`。 */
+  port_label: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 新增 / 更新规则。 */
+export interface UpsertAclRuleInput {
+  name: string;
+  enabled: boolean;
+  action: AclAction;
+  direction: AclDirection;
+  protocol: AclProtocol;
+  localPort: number | null;
+  remoteCidr: string;
+  note: string;
+}
+
+/** 应用结果：生效条数 + 实际执行的脚本。 */
+export interface ApplyAclView {
+  applied: number;
+  script: string;
+}
+
 export type TimelineLevel = 'info' | 'warn' | 'error';
 export type TimelineKind = 'lifecycle' | 'fault' | 'system';
 

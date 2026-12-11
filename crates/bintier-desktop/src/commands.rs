@@ -12,12 +12,12 @@ use tauri::{Emitter, Manager, State};
 
 use bin_config::ListenersSection;
 use bin_ipc::{
-    AddServerInput, AddServiceInput, CreateInstanceInput, DashboardView, DownloadKernelInput,
-    ImportKernelInput, InstanceDetailView, InstanceView, IpcError, KernelProgress, KernelView,
-    LogTail, MetricsView, NetworkView, NodeView, PreflightReport, PurgeEventsView,
-    RemoteKernelView, RoutesView, ServerView, ServiceView, SettingsView, ShareLinkView, SystemView,
-    TopologyView, UpdateInstanceInput, UpdateServerInput, UpdateServiceInput, UpdateSettingsInput,
-    UpsertNetworkInput, VerifyView,
+    AclRuleView, AddServerInput, AddServiceInput, ApplyAclView, CreateInstanceInput,
+    DashboardView, DownloadKernelInput, ImportKernelInput, InstanceDetailView, InstanceView,
+    IpcError, KernelProgress, KernelView, LogTail, MetricsView, NetworkView, NodeView,
+    PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, ServerView, ServiceView,
+    SettingsView, ShareLinkView, SystemView, TopologyView, UpdateInstanceInput, UpdateServerInput,
+    UpdateServiceInput, UpdateSettingsInput, UpsertAclRuleInput, UpsertNetworkInput, VerifyView,
 };
 
 use crate::AppState;
@@ -131,6 +131,40 @@ pub fn service_copy_text(
         s.port,
         &s.username,
     ))
+}
+
+// -- ACL（本机防火墙代偿） ---------------------------------------------------
+
+#[tauri::command]
+pub fn list_acl_rules(state: State<'_, AppState>) -> Result<Vec<AclRuleView>, IpcError> {
+    state.backend.acl_rules()
+}
+
+#[tauri::command]
+pub fn upsert_acl_rule(
+    state: State<'_, AppState>,
+    rule_id: Option<String>,
+    input: UpsertAclRuleInput,
+) -> Result<Vec<AclRuleView>, IpcError> {
+    state.backend.upsert_acl_rule(rule_id.as_deref(), input)
+}
+
+#[tauri::command]
+pub fn remove_acl_rule(
+    state: State<'_, AppState>,
+    rule_id: String,
+) -> Result<Vec<AclRuleView>, IpcError> {
+    state.backend.remove_acl_rule(&rule_id)
+}
+
+#[tauri::command]
+pub fn preview_acl(state: State<'_, AppState>) -> Result<String, IpcError> {
+    state.backend.preview_acl()
+}
+
+#[tauri::command]
+pub fn apply_acl(state: State<'_, AppState>) -> Result<ApplyAclView, IpcError> {
+    state.backend.apply_acl()
 }
 
 /// 总览页聚合。一次调用覆盖所有实例，避免前端 3N 次调用。

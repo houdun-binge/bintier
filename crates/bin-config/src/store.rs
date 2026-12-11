@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::error::{ConfigError, Result};
+use crate::acl::{AclBook, AclRule, ACL_SCHEMA_VERSION};
 use crate::network::{normalize_cidr, NetworkBook, NetworkProfile, NETWORK_SCHEMA_VERSION};
 use crate::paths::{BinPaths, INSTANCE_FILE};
 use crate::render::build_core_toml;
@@ -428,6 +429,99 @@ impl ConfigStore {
         };
         let body = toml::to_string_pretty(&book)?;
         atomic_write(&self.paths.services_file(), &body)
+    }
+
+    // -- ACL 规则 -----------------------------------------------------------
+
+    /// 读全部 ACL 规则（按名字排序）。文件不存在返回空表。
+    pub fn acl_rules(&self) -> Result<Vec<AclRule>> {
+        let path = self.paths.acl_file();
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let book: AclBook = toml::from_str(&read_to_string(&path)?)
+            .map_err(|source| ConfigError::Parse { path, source })?;
+        book.validate()?;
+        Ok(book.rules)
+    }
+
+    /// 新增一条 ACL 规则（名字查重）。
+    pub fn add_acl_rule(&self, mut rule: AclRule) -> Result<AclRule> {
+        self.paths.ensure_layout()?;
+        let mut book = self.acl_book()?;
+        if book.rules.iter().any(|r| r.name == rule.name) {
+            return Err(ConfigError::validation(
+                "acl.name",
+                format!("acl rule name already exists: `{}`", rule.name),
+            ));
+        }
+        let now = now_iso8601();
+        rule.created_at = now.clone();
+        rule.updated_at = now;
+        rule.validate()?;
+        book.rules.push(rule.clone());
+        self.save_acl_book(book)?;
+        Ok(rule)
+    }
+
+    /// 按 id 全量更新一条规则（保留 created_at）。
+    pub fn update_acl_rule(&self, id: &str, mut rule: AclRule) -> Result<AclRule> {
+        self.paths.ensure_layout()?;
+        let mut book = self.acl_book()?;
+        let current = book
+            .get(id)
+            .ok_or_else(|| ConfigError::Other(format!("acl rule not found: {id}")))?
+            .clone();
+        if book
+            .rules
+            .iter()
+            .any(|r| r.id != id && r.name == rule.name)
+        {
+            return Err(ConfigError::validation(
+                "acl.name",
+                format!("acl rule name already exists: `{}`", rule.name),
+            ));
+        }
+        rule.id = current.id;
+        rule.created_at = current.created_at;
+        rule.updated_at = now_iso8601();
+        rule.validate()?;
+        *book.rules.iter_mut().find(|r| r.id == id).unwrap() = rule.clone();
+        self.save_acl_book(book)?;
+        Ok(rule)
+    }
+
+    /// 按 id 删除规则。不存在则报错。
+    pub fn delete_acl_rule(&self, id: &str) -> Result<()> {
+        self.paths.ensure_layout()?;
+        let mut book = self.acl_book()?;
+        let before = book.rules.len();
+        book.rules.retain(|r| r.id != id);
+        if book.rules.len() == before {
+            return Err(ConfigError::Other(format!("acl rule not found: {id}")));
+        }
+        self.save_acl_book(book)
+    }
+
+    fn acl_book(&self) -> Result<AclBook> {
+        let book = AclBook {
+            schema_version: ACL_SCHEMA_VERSION,
+            rules: self.acl_rules()?,
+        };
+        book.validate()?;
+        Ok(book)
+    }
+
+    fn save_acl_book(&self, book: AclBook) -> Result<()> {
+        book.validate()?;
+        let mut rules = book.rules;
+        rules.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+        let book = AclBook {
+            schema_version: ACL_SCHEMA_VERSION,
+            rules,
+        };
+        let body = toml::to_string_pretty(&book)?;
+        atomic_write(&self.paths.acl_file(), &body)
     }
 
     // -- core.toml（生成物） -------------------------------------------------
