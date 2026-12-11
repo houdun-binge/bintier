@@ -4,6 +4,7 @@
 //! `easytier-core` 子进程不残留 —— 这两件事都在这里。
 
 pub mod autostart;
+pub mod archive;
 pub mod error;
 pub mod firewall;
 pub mod job;
@@ -12,6 +13,7 @@ pub mod open;
 pub mod privilege;
 
 pub use autostart::set_auto_start;
+pub use archive::{open_folder, zip_dir};
 pub use error::{PlatformError, Result};
 pub use firewall::{apply_acl, build_script, AclSpec, RULE_PREFIX};
 pub use job::{is_pid_alive, terminate_pid, ProcessJob};

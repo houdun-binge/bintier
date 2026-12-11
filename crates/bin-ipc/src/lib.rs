@@ -25,8 +25,8 @@ pub use collector::{
 pub use dispatch::{dispatch, dispatch_str, COMMANDS};
 pub use dto::{
     AclRuleView, AddServerInput, AddServiceInput, ApplyAclView, CreateInstanceInput,
-    DashboardInstance, DashboardSampling, DashboardTotals, DashboardView, DownloadKernelInput,
-    ImportKernelInput, InstanceDetailView, InstanceView, KernelView, LogTail, MemberInviteView,
+    DashboardInstance, DashboardSampling, DashboardTotals, DashboardView, DiagnosticsView,
+    DownloadKernelInput, ImportKernelInput, InstanceDetailView, InstanceView, KernelView, LogTail, MemberInviteView,
     MemberView, MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue,
     PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, RunningView, ServerView,
     ServiceView, SettingsView, ShareLinkView, SystemView, TimelineEntry, TopologyView,

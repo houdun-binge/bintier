@@ -641,6 +641,14 @@ pub struct MemberInviteView {
     pub members: Vec<MemberView>,
 }
 
+/// 诊断包导出结果。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiagnosticsView {
+    pub path: String,
+    pub files: usize,
+    pub bytes: u64,
+}
+
 /// 一条服务：虚拟网内某个可访问端点的书签。
 ///
 /// `instance_name` / `instance_running` 是**连接信息**而不是档案本体：

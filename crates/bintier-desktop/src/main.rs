@@ -115,6 +115,8 @@ fn main() {
             commands::upsert_member,
             commands::remove_member,
             commands::invite_member,
+            commands::export_diagnostics,
+            commands::open_diagnostics_dir,
             commands::get_instance,
             commands::preflight_instance,
             commands::instance_dir_path,

@@ -14,6 +14,7 @@ import type {
   AppEvent,
   CreateInstanceInput,
   DashboardView,
+  DiagnosticsView,
   DownloadKernelInput,
   ImportKernelInput,
   InstanceDetailView,
@@ -164,6 +165,10 @@ export const api = {
   /** 生成邀请链接（可含密钥），并把最近邀请时间写回成员档案。 */
   inviteMember: (memberId: string, instanceId: string, includeSecret = false) =>
     call<MemberInviteView>('invite_member', { memberId, instanceId, includeSecret }),
+  /** 导出诊断包（zip，不含密钥）。 */
+  exportDiagnostics: () => call<DiagnosticsView>('export_diagnostics'),
+  /** 在资源管理器里打开诊断包目录。 */
+  openDiagnosticsDir: () => call<null>('open_diagnostics_dir'),
   /** 清掉指向已删除实例的事件；活实例的历史不动。 */
   purgeEvents: () => call<PurgeEventsView>('purge_events'),
   listInstances: () => call<InstanceView[]>('list_instances'),

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { api, errorCode, errorText } from '../api';
-import type { SettingsView as SettingsData, SystemView } from '../types';
+import type { DiagnosticsView, SettingsView as SettingsData, SystemView } from '../types';
 
 interface Props {
   /** 系统视图：密钥保护状态与提权状态在设置页只读展示。 */
@@ -63,6 +63,20 @@ export function SettingsView({ system }: Props) {
   const [draft, setDraft] = useState<SettingsData | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [diag, setDiag] = useState<DiagnosticsView | null>(null);
+  const [diagBusy, setDiagBusy] = useState(false);
+
+  async function exportDiagnostics() {
+    setDiagBusy(true);
+    setMsg(null);
+    try {
+      setDiag(await api.exportDiagnostics());
+    } catch (e) {
+      setMsg({ kind: 'err', text: errorText(e) });
+    } finally {
+      setDiagBusy(false);
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -185,6 +199,31 @@ export function SettingsView({ system }: Props) {
         <p className="dim small">
           只清理 BinTier 自己生成的日志；手工放进数据目录的文件不会被删除。
         </p>
+      </section>
+
+      <section className="panel settings-section">
+        <h2>诊断</h2>
+        <div className="setting-row">
+          <div className="setting-text">
+            <span className="setting-title">导出诊断包</span>
+            <span className="dim small">
+              配置摘要、实例状态、最近事件与日志尾部，打包成 zip；不含任何密钥。
+            </span>
+          </div>
+          <div className="services-head-actions">
+            <button className="ghost small" onClick={() => void api.openDiagnosticsDir()}>
+              打开文件夹
+            </button>
+            <button className="small" disabled={diagBusy} onClick={() => void exportDiagnostics()}>
+              {diagBusy ? '导出中…' : '导出诊断包'}
+            </button>
+          </div>
+        </div>
+        {diag && (
+          <p className="dim small mono settings-diag-path">
+            {diag.path}（{diag.files} 个文件，{(diag.bytes / 1024).toFixed(1)} KB）
+          </p>
+        )}
       </section>
 
       <section className="panel settings-section">

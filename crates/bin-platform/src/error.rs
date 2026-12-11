@@ -18,6 +18,10 @@ pub enum PlatformError {
     #[error("firewall error: {0}")]
     Firewall(String),
 
+    /// 诊断包压缩失败。
+    #[error("archive error: {0}")]
+    Archive(String),
+
     #[error("unsupported on this platform: {0}")]
     NotSupported(&'static str),
 }

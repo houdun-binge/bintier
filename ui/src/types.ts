@@ -609,6 +609,12 @@ export interface MemberInviteView {
   members: MemberView[];
 }
 
+export interface DiagnosticsView {
+  path: string;
+  files: number;
+  bytes: number;
+}
+
 export type TimelineLevel = 'info' | 'warn' | 'error';
 export type TimelineKind = 'lifecycle' | 'fault' | 'system';
 
