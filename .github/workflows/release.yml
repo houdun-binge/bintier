@@ -95,3 +95,11 @@ jobs:
           }
           Get-ChildItem "crates/bintier-desktop/target/release/bundle" -Recurse -File -Include *.exe,*.msi,*.sig,*.json |
             ForEach-Object { gh release upload $tag $_.FullName --clobber }
+
+      # 必须发布，不能留草稿：updater 走的是 releases/latest/download/latest.json，
+      # 草稿不会出现在 latest 里，客户端就永远收不到更新。
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "${{ github.ref_name }}" --draft=false --latest
