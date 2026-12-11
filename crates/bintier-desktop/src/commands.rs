@@ -220,6 +220,14 @@ pub fn open_diagnostics_dir(state: State<'_, AppState>) -> Result<(), IpcError> 
         .map_err(|e| IpcError::internal(e.to_string()))
 }
 
+/// 打开应用日志目录（`<base>/logs`）。
+#[tauri::command]
+pub fn open_logs_dir() -> Result<(), IpcError> {
+    let dir = crate::logging::dir()
+        .ok_or_else(|| IpcError::internal("日志目录未初始化（数据目录不可用）"))?;
+    bin_platform::open_folder(&dir).map_err(|e| IpcError::internal(e.to_string()))
+}
+
 /// 总览页聚合。一次调用覆盖所有实例，避免前端 3N 次调用。
 #[tauri::command]
 pub fn dashboard_summary(
@@ -463,6 +471,7 @@ pub fn instance_log(
 /// 走 `tray::quit_stopping_all`：先停所有运行中实例再退，与托盘「退出」同一条路。
 #[tauri::command]
 pub fn quit_app(app: tauri::AppHandle) {
+    crate::logging::log("INFO", "用户退出程序（托盘/顶栏）");
     crate::tray::quit_stopping_all(&app);
 }
 
@@ -484,6 +493,7 @@ pub fn quit_and_stop_all(app: tauri::AppHandle) {
 /// 未分离的内核，避免双开抢端口。
 #[tauri::command]
 pub fn restart_elevated(app: tauri::AppHandle) -> Result<(), IpcError> {
+    crate::logging::log("INFO", "请求以管理员身份重启");
     // 带上自己的 PID：新进程要先等我们退出才能拿单实例锁（见 main.rs）。
     let marker = format!("{}{}", crate::TAKEOVER_PID_ARG, std::process::id());
     bin_platform::relaunch_elevated_with_args(&[marker.as_str()]).map_err(|e| {

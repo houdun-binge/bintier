@@ -507,9 +507,9 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
   );
 
   const fieldKind = (
-    <label className="field" key="kind">
+    <label className="field field-wide" key="kind">
       <span>组网模式</span>
-      <div className="seg seg-view" role="radiogroup" aria-label="组网模式">
+      <div className="seg seg-view seg-kind" role="radiogroup" aria-label="组网模式">
         <button
           type="button"
           className={kind === 'tun' ? 'is-on' : ''}

@@ -13,6 +13,7 @@
 #![windows_subsystem = "windows"]
 
 mod commands;
+mod logging;
 mod notifications;
 mod pump;
 mod tray;
@@ -62,12 +63,14 @@ fn await_previous_instance() {
 fn main() {
     // 必须在任何全局状态（数据目录锁、托盘、单实例锁）建立之前等。
     await_previous_instance();
+    logging::init();
 
     let backend = match Backend::from_env() {
         Ok(b) => Arc::new(b),
         Err(e) => {
             // 没有可用的数据目录时继续起窗口只会得到一个全灰的界面，
             // 不如直接说清楚原因。
+            logging::log("ERROR", &format!("BinTier 启动失败：{e}"));
             eprintln!("BinTier 启动失败：{e}");
             std::process::exit(1);
         }
@@ -117,6 +120,7 @@ fn main() {
             commands::invite_member,
             commands::export_diagnostics,
             commands::open_diagnostics_dir,
+            commands::open_logs_dir,
             commands::get_instance,
             commands::preflight_instance,
             commands::instance_dir_path,
@@ -157,6 +161,7 @@ fn main() {
             let collector = match pump::spawn(handle.clone(), pump_backend) {
                 Ok(c) => Some(c),
                 Err(e) => {
+                    logging::log("ERROR", &format!("采集线程启动失败：{e}"));
                     eprintln!("采集线程启动失败：{e}");
                     None
                 }

@@ -1411,6 +1411,11 @@ impl Backend {
                 put(&format!("logs/{}.log", inst.id), tail.lines.join("\n"))?;
             }
         }
+        if let Some(app_log) = latest_app_log(&paths.base().join("logs")) {
+            if let Ok((lines, _)) = tail::tail_lines(&app_log, 300) {
+                put("app.log", lines.join("\n"))?;
+            }
+        }
 
         put(
             "README.txt",
@@ -2428,6 +2433,24 @@ fn member_input_error(e: bin_config::ConfigError) -> IpcError {
         }
         other => IpcError::from(other),
     }
+}
+
+/// 最新的应用日志文件（`logs/app-YYYY-MM-DD.log`）。
+fn latest_app_log(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    entries
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("app-") && name.ends_with(".log")
+        })
+        .filter_map(|e| {
+            let modified = e.metadata().ok()?.modified().ok()?;
+            Some((modified, e.path()))
+        })
+        .max_by_key(|(t, _)| *t)
+        .map(|(_, p)| p)
 }
 
 /// 服务器档案校验错误 → 给人看的一句话。
