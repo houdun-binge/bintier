@@ -17,6 +17,13 @@ object EtState {
     /** 本地是否已经导入过网络配置。 */
     var hasConfig by mutableStateOf(false)
     var networkName by mutableStateOf("")
+    var networks by mutableStateOf<List<Net>>(emptyList())
+    var selectedId by mutableStateOf<String?>(null)
+    /** 是否正在展示导入页（没有网络时强制展示）。 */
+    var showImport by mutableStateOf(false)
+    /** 实时速率（字节/秒），来自内核连接统计。 */
+    var rxRate by mutableStateOf(0L)
+    var txRate by mutableStateOf(0L)
     val logs = mutableStateListOf<String>()
 
     fun log(msg: String) {

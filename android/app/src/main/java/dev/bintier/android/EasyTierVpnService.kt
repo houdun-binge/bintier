@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.util.Log
@@ -13,8 +15,10 @@ import org.json.JSONObject
 import java.util.Locale
 
 /**
- * M0 spike：EasyTier 跑在本进程里，拿到虚拟地址后再建 TUN 并把 fd 交回内核。
+ * EasyTier 跑在本进程里：内核先起，拿到虚拟地址后再建 TUN，把 fd 交回内核。
  * 只接管组网网段，不接管全网流量。
+ *
+ * 断线由两层兜底：内核实例消失会触发整体重建；系统网络一变化就提前重连。
  */
 class EasyTierVpnService : VpnService() {
 
@@ -23,6 +27,7 @@ class EasyTierVpnService : VpnService() {
         const val ACTION_STOP = "dev.bintier.android.STOP"
         private const val CHANNEL_ID = "bintier_vpn"
         private const val NOTI_ID = 1001
+        private const val MAX_BACKOFF_MS = 30_000L
     }
 
     private var tun: ParcelFileDescriptor? = null
@@ -30,6 +35,18 @@ class EasyTierVpnService : VpnService() {
 
     @Volatile
     private var running = false
+
+    @Volatile
+    private var networkName: String = ""
+
+    @Volatile
+    private var virtualAddr: String = ""
+
+    /** 系统网络变化时置位，让等待循环提前发起重连。 */
+    @Volatile
+    private var networkChanged = false
+
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -48,93 +65,167 @@ class EasyTierVpnService : VpnService() {
         startForeground(NOTI_ID, buildNotification("正在连接…"))
         EtState.set(ConnState.Connecting, "正在启动内核")
         EtState.log("VpnService 启动")
-        worker = Thread({ runTunnel() }, "bintier-tunnel").also { it.start() }
+        watchNetworks()
+        worker = Thread({ supervise() }, "bintier-tunnel").also { it.start() }
     }
 
-    private fun runTunnel() {
-        try {
-            val cfg = ConfigStore.load(this) ?: run {
-                fail("还没有导入网络配置")
-                return
+    /** 断线重建的主循环：连上 → 盯着 → 断了就退避重试。 */
+    private fun supervise() {
+        var attempt = 0
+        while (running) {
+            attempt += 1
+            val connected = try {
+                attemptConnect()
+            } catch (t: Throwable) {
+                EtState.log("异常: ${t.message}")
+                false
             }
-            val rc = EasyTierJNI.runNetworkInstance(cfg)
-            if (rc != 0) {
-                fail("内核启动失败: ${EasyTierJNI.getLastError()}")
-                return
+            if (!running) break
+            if (connected) {
+                attempt = 0
+                watchConnection()
+            } else if (attempt > 1) {
+                val delay = minOf(MAX_BACKOFF_MS, 2000L * attempt)
+                EtState.log("第 $attempt 次失败，${delay / 1000}s 后重试")
+                Thread.sleep(delay)
             }
-            // 实例名以内核实际注册的为准：配置里的名字可能被内核改掉（默认 default）。
-            val inst = runCatching {
-                val raw = EasyTierJNI.listInstances(10).orEmpty()
-                JSONObject(raw).keys().asSequence().firstOrNull()
-            }.getOrNull()
-                ?: Regex("""instance_name\s*=\s*"([^"]+)"""").find(cfg)?.groupValues?.get(1)
-                ?: "default"
-            EtState.log("实例: $inst，等待地址分配")
-
-            var ip: String? = null
-            var plen = 24
-            var routes = emptyList<Pair<String, Int>>()
-            for (i in 0 until 40) {
-                if (!running) return
-                val info = EasyTierJNI.collectNetworkInfos(10)
-                if (!info.isNullOrBlank()) {
-                    if (i % 10 == 0) Log.d("BinTier", "network info: " + info.take(1500))
-                    val parsed = parseInfo(info, inst)
-                    if (parsed != null) {
-                        ip = parsed.first
-                        plen = parsed.second
-                        routes = parsed.third
-                        break
-                    }
-                }
-                Thread.sleep(1000)
-            }
-            if (ip == null) {
-                fail("没有拿到虚拟地址")
-                return
-            }
-            EtState.log("虚拟地址 $ip/$plen，代理网段 $routes")
-
-            val builder = Builder()
-                .setSession("BinTier")
-                .setMtu(1380)
-                .addAddress(ip, plen)
-            builder.addRoute(networkAddress(ip, plen), plen)
-            routes.forEach { (a, p) -> builder.addRoute(a, p) }
-            try {
-                builder.addDisallowedApplication(packageName)
-            } catch (e: Exception) {
-                EtState.log("排除自身失败: ${e.message}")
-            }
-
-            val fd = builder.establish() ?: run {
-                fail("establish 失败")
-                return
-            }
-            tun = fd
-            EtState.log("TUN 已建立 fd=${fd.fd}")
-            val bound = EasyTierJNI.setTunFd(inst, fd.fd)
-            EtState.log("setTunFd -> $bound")
-            if (bound != 0) {
-                fail("绑定 TUN 失败: ${EasyTierJNI.getLastError()}")
-                return
-            }
-            EtState.set(ConnState.Connected, "$ip/$plen")
-            updateNotification("已连接 $ip")
-        } catch (t: Throwable) {
-            fail("异常: ${t.message}")
         }
     }
 
-    private fun parseInfo(json: String, inst: String): Triple<String, Int, List<Pair<String, Int>>>? {
+    private fun attemptConnect(): Boolean {
+        networkChanged = false
+        val cfg = ConfigStore.current(this)?.toml ?: run {
+            fail("还没有导入网络配置")
+            return false
+        }
+        networkName = Invite.networkNameOf(cfg)
+
+        try {
+            EasyTierJNI.stopAllInstances()
+        } catch (_: Exception) {
+        }
+
+        val rc = EasyTierJNI.runNetworkInstance(cfg)
+        if (rc != 0) {
+            EtState.log("内核启动失败: ${EasyTierJNI.getLastError()}")
+            EtState.set(ConnState.Connecting, "内核启动失败，正在重试")
+            return false
+        }
+
+        val inst = resolveInstanceName(cfg)
+        val addr = waitForAddress(inst) ?: return false
+        val (ip, plen, routes) = addr
+
+        val builder = Builder()
+            .setSession("BinTier")
+            .setMtu(1380)
+            .addAddress(ip, plen)
+        builder.addRoute(networkAddress(ip, plen), plen)
+        routes.forEach { (a, p) -> builder.addRoute(a, p) }
+        try {
+            builder.addDisallowedApplication(packageName)
+        } catch (e: Exception) {
+            EtState.log("排除自身失败: ${e.message}")
+        }
+
+        val fd = builder.establish()
+        if (fd == null) {
+            EtState.log("establish 失败")
+            return false
+        }
+        closeTun()
+        tun = fd
+        val bound = EasyTierJNI.setTunFd(inst, fd.fd)
+        if (bound != 0) {
+            EtState.log("绑定 TUN 失败: ${EasyTierJNI.getLastError()}")
+            return false
+        }
+
+        virtualAddr = ip
+        EtState.set(ConnState.Connected, "$ip/$plen")
+        EtState.log("已连接 $ip/$plen")
+        updateNotification("已连接 $ip")
+        return true
+    }
+
+    private fun resolveInstanceName(cfg: String): String = runCatching {
+        val raw = EasyTierJNI.listInstances(10).orEmpty()
+        JSONObject(raw).keys().asSequence().firstOrNull()
+    }.getOrNull()
+        ?: Regex("""instance_name\s*=\s*"([^"]+)"""").find(cfg)?.groupValues?.get(1)
+        ?: "default"
+
+    private data class Addr(val ip: String, val plen: Int, val routes: List<Pair<String, Int>>)
+
+    private fun waitForAddress(inst: String): Addr? {
+        EtState.log("实例: $inst，等待地址分配")
+        for (i in 0 until 40) {
+            if (!running) return null
+            if (i > 0) Thread.sleep(1000)
+            val info = EasyTierJNI.collectNetworkInfos(10) ?: continue
+            if (i % 10 == 0) Log.d("BinTier", "network info: " + info.take(1200))
+            parseInfo(info, inst)?.let { return it }
+        }
+        EtState.log("没有拿到虚拟地址")
+        return null
+    }
+
+    /** 连上之后盯着：内核实例没了、或者系统换了网络，就退出去重连。 */
+    private fun watchConnection() {
+        val inst = resolveInstanceName("")
+        var prev: Pair<Long, Long>? = readTraffic(inst)
+        var lastAt = System.currentTimeMillis()
+        var missCount = 0
+
+        while (running) {
+            Thread.sleep(2000)
+            if (!running) return
+
+            if (networkChanged) {
+                EtState.log("网络发生变化，重连")
+                return
+            }
+
+            val node = runningNode(inst)
+            if (node == null || !node.optBoolean("running", true)) {
+                missCount += 1
+                if (missCount >= 2) {
+                    EtState.log("内核实例已退出，准备重建")
+                    EtState.set(ConnState.Connecting, "连接中断，正在重连")
+                    return
+                }
+                continue
+            }
+            missCount = 0
+
+            val now = readTraffic(inst)
+            val at = System.currentTimeMillis()
+            val dt = ((at - lastAt).coerceAtLeast(1)) / 1000.0
+            if (now != null && prev != null) {
+                EtState.rxRate = (((now.first - prev.first).coerceAtLeast(0)) / dt).toLong()
+                EtState.txRate = (((now.second - prev.second).coerceAtLeast(0)) / dt).toLong()
+                updateNotification("已连接 $virtualAddr · ↓${rate(EtState.rxRate)} ↑${rate(EtState.txRate)}")
+            }
+            prev = now
+            lastAt = at
+        }
+    }
+
+    private fun runningNode(inst: String): JSONObject? = try {
+        val info = EasyTierJNI.collectNetworkInfos(10) ?: return null
+        val root = JSONObject(info)
+        val map = root.optJSONObject("map") ?: root
+        map.optJSONObject(inst)
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun parseInfo(json: String, inst: String): Addr? {
         return try {
             val root = JSONObject(json)
             val map = root.optJSONObject("map") ?: root
             val info = map.optJSONObject(inst) ?: return null
-            if (!info.optBoolean("running", true)) {
-                EtState.log("实例未运行: ${info.optString("error_msg")}")
-                return null
-            }
+            if (!info.optBoolean("running", true)) return null
             // protobuf JSON 可能用下划线或驼峰，两个都试。
             val node = info.optJSONObject("my_node_info") ?: info.optJSONObject("myNodeInfo") ?: info
             val v4 = node.optJSONObject("virtual_ipv4")
@@ -153,11 +244,56 @@ class EasyTierVpnService : VpnService() {
                     out.add(dotted(a) to o.optInt("network_length", 24))
                 }
             }
-            Triple(dotted(addr), plen, out)
+            Addr(dotted(addr), plen, out)
         } catch (e: Exception) {
             EtState.log("解析网络信息失败: ${e.message}")
             null
         }
+    }
+
+    private fun readTraffic(inst: String): Pair<Long, Long>? {
+        return try {
+            val node = runningNode(inst) ?: return null
+            val peers = node.optJSONArray("peers") ?: return 0L to 0L
+            var rx = 0L
+            var tx = 0L
+            for (i in 0 until peers.length()) {
+                val conns = peers.optJSONObject(i)?.optJSONArray("conns") ?: continue
+                for (j in 0 until conns.length()) {
+                    val stats = conns.optJSONObject(j)?.optJSONObject("stats") ?: continue
+                    rx += stats.num("rx_bytes")
+                    tx += stats.num("tx_bytes")
+                }
+            }
+            rx to tx
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** protobuf JSON 里 uint64 是字符串。 */
+    private fun JSONObject.num(key: String): Long =
+        optString(key).toLongOrNull() ?: optLong(key, 0L)
+
+    private fun rate(bps: Long): String = when {
+        bps >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB/s", bps / 1024.0 / 1024.0)
+        bps >= 1024 -> String.format(Locale.US, "%.1f KB/s", bps / 1024.0)
+        else -> "$bps B/s"
+    }
+
+    private fun watchNetworks() {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (running) networkChanged = true
+            }
+
+            override fun onLost(network: Network) {
+                if (running) networkChanged = true
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }
+        netCallback = cb
     }
 
     private fun dotted(v: Int): String = String.format(
@@ -174,26 +310,32 @@ class EasyTierVpnService : VpnService() {
         return dotted(v)
     }
 
-    private fun fail(msg: String) {
-        EtState.set(ConnState.Failed, msg)
-        EtState.log("失败: $msg")
-        updateNotification("连接失败")
-        stopAll()
-    }
-
-    private fun stopAll() {
-        if (!running) return
-        running = false
-        try {
-            EasyTierJNI.stopAllInstances()
-        } catch (e: Exception) {
-            EtState.log("停止内核出错: ${e.message}")
-        }
+    private fun closeTun() {
         try {
             tun?.close()
         } catch (_: Exception) {
         }
         tun = null
+    }
+
+    private fun fail(msg: String) {
+        EtState.set(ConnState.Failed, msg)
+        EtState.log("失败: $msg")
+        updateNotification("连接失败")
+    }
+
+    private fun stopAll() {
+        if (!running) return
+        running = false
+        EtState.rxRate = 0
+        EtState.txRate = 0
+        runCatching { netCallback?.let { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) } }
+        try {
+            EasyTierJNI.stopAllInstances()
+        } catch (e: Exception) {
+            EtState.log("停止内核出错: ${e.message}")
+        }
+        closeTun()
         EtState.log("已断开")
         if (EtState.state != ConnState.Failed) EtState.set(ConnState.Idle)
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -214,15 +356,23 @@ class EasyTierVpnService : VpnService() {
     }
 
     private fun buildNotification(text: String): Notification {
-        val pi = PendingIntent.getActivity(
+        val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE,
         )
+        val stop = PendingIntent.getService(
+            this, 0,
+            Intent(this, EasyTierVpnService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("BinTier")
+            .setContentTitle(if (networkName.isEmpty()) "BinTier" else "BinTier · $networkName")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentIntent(pi)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "断开", stop).build())
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
             .setOngoing(true)
             .build()
     }
