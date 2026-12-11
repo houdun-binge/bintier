@@ -33,17 +33,6 @@ import type {
 
 const CAPACITY = 300;
 
-/** 版本号比较（只处理数字段，例如 2.6.4 < 2.7.0）。 */
-function cmpVersion(a: string, b: string): number {
-  const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
-  const pb = b.split('.').map((n) => Number.parseInt(n, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  return 0;
-}
-
 interface Banner {
   /** `update`：发现新版本，横幅用高对比底色，是唯一会主动抢视线的一种。 */
   kind: 'error' | 'info' | 'update';
@@ -101,48 +90,8 @@ export default function App() {
 
   const selected = instances.find((i) => i.id === selectedId) ?? null;
 
-  // 内核更新提示：24 小时内只查一次 GitHub；失败静默，不打扰首屏。
-  useEffect(() => {
-    if (!system) return;
-    const KEY = 'bintier.kernelCheck';
-    const show = (latest: string) =>
-      setBanner((prev) =>
-        prev ?? {
-          kind: 'info',
-          text: `内核有新版本 ${latest}（当前 ${system.default_kernel_version}）`,
-          action: { label: '去内核中心', run: () => setView('kernels') },
-        },
-      );
-    try {
-      const cached = JSON.parse(localStorage.getItem(KEY) ?? 'null') as
-        | { at: number; latest?: string }
-        | null;
-      if (cached && Date.now() - cached.at < 24 * 3600 * 1000) {
-        if (cached.latest && cmpVersion(cached.latest, system.default_kernel_version) > 0) {
-          show(cached.latest);
-        }
-        return;
-      }
-    } catch {
-      /* 本地缓存坏了就当没有 */
-    }
-    const timer = setTimeout(() => {
-      void api
-        .remoteKernels()
-        .then((list) => {
-          const sorted = list.map((x) => x.version).sort(cmpVersion);
-          const latest = sorted[sorted.length - 1];
-          if (!latest) return;
-          localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), latest }));
-          if (cmpVersion(latest, system.default_kernel_version) > 0) show(latest);
-        })
-        .catch(() => {
-          /* 网络失败不提示 */
-        });
-    }, 4000);
-    return () => clearTimeout(timer);
-  }, [system]);
-
+  // 内核版本不在首屏提醒：要不要换版本由用户在内核中心自己决定，
+  // 启动时联网查版本反而变成打扰（也会让离线启动多一次失败请求）。
   // 启动时查一次应用更新：只拉清单不下载，发现新版本就在顶部亮一条。
   // 手动检查仍是设置页那一次；这里只是让用户不必先想起来去点。
   useEffect(() => {
