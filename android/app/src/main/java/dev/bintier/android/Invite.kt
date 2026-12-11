@@ -1,0 +1,84 @@
+package dev.bintier.android
+
+import android.util.Base64
+import org.json.JSONObject
+
+/**
+ * 把 `bin://` 邀请链接或手写 TOML 转成内核配置。
+ *
+ * 链接格式和桌面端一致：`bin://` + base64url(JSON)，字段见 ui/src/share.ts。
+ */
+object Invite {
+    private val PREFIXES = listOf("bin://", "bineasytier://")
+
+    fun toToml(input: String): String? {
+        val text = input.trim()
+        if (text.isEmpty()) return null
+
+        val prefix = PREFIXES.firstOrNull { text.startsWith(it, ignoreCase = true) }
+        if (prefix == null) {
+            // 直接贴 TOML 的情况
+            return if (text.contains("network_name")) normalizeToml(text) else null
+        }
+
+        val payload = text.removePrefix(prefix).trim().trim('"', '\'', '`')
+        val json = runCatching { JSONObject(String(decodeUrlSafe(payload), Charsets.UTF_8)) }.getOrNull()
+            ?: return null
+        return fromJson(json)
+    }
+
+    private fun decodeUrlSafe(s: String): ByteArray {
+        val padded = s.replace('-', '+').replace('_', '/').let {
+            it + "=".repeat((4 - it.length % 4) % 4)
+        }
+        return Base64.decode(padded, Base64.NO_WRAP)
+    }
+
+    private fun fromJson(json: JSONObject): String? {
+        val network = json.optString("network_name")
+        if (network.isEmpty()) return null
+        val secret = json.optString("secret")
+        val peers = json.optJSONArray("peers")
+
+        val sb = StringBuilder()
+        sb.appendLine("instance_name = \"android\"")
+        sb.appendLine("hostname = \"android\"")
+        sb.appendLine("dhcp = true")
+        sb.appendLine("listeners = []")
+        sb.appendLine()
+        if (peers != null && peers.length() > 0) {
+            for (i in 0 until peers.length()) {
+                val uri = peers.optString(i)
+                if (uri.isEmpty()) continue
+                sb.appendLine("[[peer]]")
+                sb.appendLine("uri = \"${escape(uri)}\"")
+                sb.appendLine()
+            }
+        }
+        sb.appendLine("[network_identity]")
+        sb.appendLine("network_name = \"${escape(network)}\"")
+        if (secret.isNotEmpty()) sb.appendLine("network_secret = \"${escape(secret)}\"")
+        sb.appendLine()
+        sb.appendLine("[flags]")
+        sb.appendLine("latency_first = true")
+        sb.appendLine("private_mode = true")
+        sb.appendLine("encryption_algorithm = \"aes-gcm\"")
+        return sb.toString()
+    }
+
+    /** 手写 TOML 也统一成 android 的身份，避免和桌面实例重名。 */
+    private fun normalizeToml(toml: String): String {
+        val lines = toml.lines().filterNot {
+            it.trimStart().startsWith("instance_name") || it.trimStart().startsWith("inst_name")
+        }
+        return buildList {
+            add("instance_name = \"android\"")
+            addAll(lines)
+        }.joinToString("\n")
+    }
+
+    fun networkNameOf(toml: String): String =
+        Regex("""network_name\s*=\s*"([^"]*)"""").find(toml)?.groupValues?.get(1) ?: "未知网络"
+
+    private fun escape(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
+}

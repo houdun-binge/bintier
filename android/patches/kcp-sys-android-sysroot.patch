@@ -1,0 +1,50 @@
+diff --git a/build.rs b/build.rs
+index 79fe6e4..246fc65 100644
+--- a/build.rs
++++ b/build.rs
+@@ -117,6 +117,45 @@ fn generate_bindings(target: &str) {
+             }
+         } else {
+             bindings = bindings.clang_args(clang_target_args(target));
++            // Android 交叉编译：bindgen 自己不会带上 NDK 的 sysroot，
++            // 少了这些路径连 <stddef.h> 都找不到。NDK 位置由环境变量提供。
++            if target.contains("android") {
++                if let Ok(ndk) = env::var("ANDROID_NDK_HOME") {
++                    let prebuilt = PathBuf::from(&ndk)
++                        .join("toolchains")
++                        .join("llvm")
++                        .join("prebuilt")
++                        .join("windows-x86_64");
++                    let sysroot = prebuilt.join("sysroot");
++                    let clang_include = {
++                        let lib = prebuilt.join("lib").join("clang");
++                        std::fs::read_dir(&lib)
++                            .ok()
++                            .and_then(|rd| {
++                                rd.filter_map(|e| e.ok())
++                                    .map(|e| e.path().join("include"))
++                                    .find(|p| p.join("stddef.h").exists())
++                            })
++                            .unwrap_or_else(|| lib.join("18").join("include"))
++                    };
++                    let arch_include = sysroot.join("usr").join("include").join(
++                        target
++                            .split('-')
++                            .next()
++                            .unwrap_or("aarch64")
++                            .to_owned()
++                            + "-linux-android",
++                    );
++                    bindings = bindings
++                        .clang_arg(format!("--sysroot={}", sysroot.display()))
++                        .clang_arg("-isystem")
++                        .clang_arg(clang_include.display().to_string())
++                        .clang_arg("-isystem")
++                        .clang_arg(sysroot.join("usr").join("include").display().to_string())
++                        .clang_arg("-isystem")
++                        .clang_arg(arch_include.display().to_string());
++                }
++            }
+         }
+     }
+ 
