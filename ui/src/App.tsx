@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { api, asIpcError, errorCode, errorText, getBridge } from './api';
+import { api, asIpcError, checkForUpdate, errorCode, errorText, getBridge, updaterEnabled } from './api';
 import { InstanceList } from './components/InstanceList';
 import { InstanceDialog } from './components/InstanceDialog';
 import { KernelCenterView } from './views/KernelCenterView';
@@ -45,7 +45,8 @@ function cmpVersion(a: string, b: string): number {
 }
 
 interface Banner {
-  kind: 'error' | 'info';
+  /** `update`：发现新版本，横幅用高对比底色，是唯一会主动抢视线的一种。 */
+  kind: 'error' | 'info' | 'update';
   text: string;
   /** 结构化错误：有它就把 banner 渲染成人话卡，而不是一行码 + 日志。 */
   error?: IpcError;
@@ -138,6 +139,36 @@ export default function App() {
         });
     }, 4000);
     return () => clearTimeout(timer);
+  }, [system]);
+
+  // 启动时查一次应用更新：只拉清单不下载，发现新版本就在顶部亮一条。
+  // 手动检查仍是设置页那一次；这里只是让用户不必先想起来去点。
+  useEffect(() => {
+    if (!system) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void updaterEnabled()
+        .then((on) => (on ? checkForUpdate() : null))
+        .then((found) => {
+          if (!found || cancelled) return;
+          setBanner((prev) =>
+            prev?.kind === 'error'
+              ? prev
+              : {
+                  kind: 'update',
+                  text: `有新版本 v${found.version}，当前 v${found.currentVersion}`,
+                  action: { label: '去安装', run: () => setView('settings') },
+                },
+          );
+        })
+        .catch(() => {
+          /* 检查更新失败不打扰：用户手动点的时候会看到具体原因 */
+        });
+    }, 5000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [system]);
 
   const restartElevated = useCallback(async () => {
@@ -745,10 +776,17 @@ export default function App() {
             </>
           ) : (
             <>
-              <span>{banner.text}</span>
+              <span className="banner-main">
+                {banner.kind === 'update' && (
+                  <span className="banner-icon" aria-hidden="true">
+                    ↑
+                  </span>
+                )}
+                <span>{banner.text}</span>
+              </span>
               {banner.action && (
                 <button
-                  className="small"
+                  className={banner.kind === 'update' ? 'banner-cta' : 'small'}
                   onClick={() => {
                     banner.action?.run();
                     setBanner(null);
@@ -757,7 +795,10 @@ export default function App() {
                   {banner.action.label}
                 </button>
               )}
-              <button className="ghost small" onClick={() => setBanner(null)}>
+              <button
+                className={banner.kind === 'update' ? 'banner-close-x' : 'ghost small'}
+                onClick={() => setBanner(null)}
+              >
                 关闭
               </button>
             </>
