@@ -784,23 +784,25 @@ export default function App() {
                 )}
                 <span>{banner.text}</span>
               </span>
-              {banner.action && (
+              <span className="banner-actions">
+                {banner.action && (
+                  <button
+                    className={banner.kind === 'update' ? 'banner-cta' : 'small'}
+                    onClick={() => {
+                      banner.action?.run();
+                      setBanner(null);
+                    }}
+                  >
+                    {banner.action.label}
+                  </button>
+                )}
                 <button
-                  className={banner.kind === 'update' ? 'banner-cta' : 'small'}
-                  onClick={() => {
-                    banner.action?.run();
-                    setBanner(null);
-                  }}
+                  className={banner.kind === 'update' ? 'banner-close-x' : 'ghost small'}
+                  onClick={() => setBanner(null)}
                 >
-                  {banner.action.label}
+                  关闭
                 </button>
-              )}
-              <button
-                className={banner.kind === 'update' ? 'banner-close-x' : 'ghost small'}
-                onClick={() => setBanner(null)}
-              >
-                关闭
-              </button>
+              </span>
             </>
           )}
         </div>
