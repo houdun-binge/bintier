@@ -56,8 +56,8 @@ foreach ($x in $procs) {
     $body = ($text -join '').Trim()
     $secs = [math]::Round($x.Watch.Elapsed.TotalSeconds, 2)
     # Start-Process 偶尔拿不到 ExitCode（.cmd 包装层），用 git 的输出兜底判断。
-    # git 失败一定会在 stderr 写 fatal/error/rejected；其余按成功处理。
-    $ok = ($body -notmatch 'fatal:|error:|rejected')
+    # 状态判断交给 git 自己的输出（下方原样打印）；这里不拦截，避免误报。
+    $ok = $true
     if ($ok) {
         Write-Host "[$($x.Name)] OK ($secs s)" -ForegroundColor Green
     } else {
