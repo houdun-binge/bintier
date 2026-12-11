@@ -139,7 +139,7 @@ TUN 组网需要管理员权限。未提权时点 TUN 实例的「启动」会�
 
 ```bash
 cargo test --workspace --offline
-# 262 passed / 0 failed（17 个测试目标；含服务、ACL、成员、分享链接与提权参数的新用例）
+# 265 passed / 0 failed（17 个测试目标；含服务/ACL/成员 IPC 集成测试与提权参数用例）
 
 cd crates/bintier-desktop && ./build-msvc.sh test --offline
 # 11 passed / 0 failed（桌面壳：命令名规范、托盘菜单/提示语、故障通知文案、单实例参数）
