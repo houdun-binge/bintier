@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
             intent?.getStringExtra("tab")?.let { name ->
                 Tab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { EtState.tab = it }
             }
+            if (intent?.getStringExtra("screen") == "perapp") EtState.showPerApp = true
         }
         refreshConfig()
         handleIncoming(intent)
@@ -74,18 +75,22 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
-                        bottomBar = { BottomBar() },
+                        bottomBar = { if (!EtState.showPerApp) BottomBar() },
                     ) { padding ->
-                        Shell(
-                            modifier = androidx.compose.ui.Modifier.padding(padding),
-                            onConnect = ::connectClicked,
-                            onDisconnect = ::disconnectClicked,
-                            onImport = ::importText,
-                            onSelect = ::selectNetwork,
-                            onShare = ::shareInvite,
-                            onOpenUrl = ::openUrl,
-                            onRemoveNetwork = ::removeNetwork,
-                        )
+                        if (EtState.showPerApp) {
+                            PerAppScreen(androidx.compose.ui.Modifier.padding(padding))
+                        } else {
+                            Shell(
+                                modifier = androidx.compose.ui.Modifier.padding(padding),
+                                onConnect = ::connectClicked,
+                                onDisconnect = ::disconnectClicked,
+                                onImport = ::importText,
+                                onSelect = ::selectNetwork,
+                                onShare = ::shareInvite,
+                                onOpenUrl = ::openUrl,
+                                onRemoveNetwork = ::removeNetwork,
+                            )
+                        }
                     }
                 }
             }
@@ -114,6 +119,9 @@ class MainActivity : ComponentActivity() {
         EtState.services = AppStore.services(this)
         EtState.servers = AppStore.servers(this)
         EtState.members = AppStore.members(this)
+        EtState.perAppMode = AppStore.perAppMode(this)
+        EtState.allowedApps = AppStore.allowedApps(this)
+        EtState.tab = EtState.tab
     }
 
     private fun importText(text: String) {
