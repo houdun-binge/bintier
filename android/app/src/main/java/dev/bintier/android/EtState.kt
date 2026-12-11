@@ -46,6 +46,7 @@ object EtState {
     val rxHistory = mutableStateListOf<Long>()
     val txHistory = mutableStateListOf<Long>()
     var showDetail by mutableStateOf(false)
+    var showNewNetwork by mutableStateOf(false)
 
     fun pushRate(rx: Long, tx: Long) {
         rxHistory.add(rx)
