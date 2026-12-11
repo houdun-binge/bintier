@@ -16,6 +16,17 @@ interface Props {
   system: SystemView | null;
 }
 
+/** 一次检查更新的结果。`latest` 也要给时间戳：否则用户分不清是刚查的还是上次的残留。 */
+type UpdateCheck =
+  | { kind: 'found'; version: string; notes: string; at: string }
+  | { kind: 'latest'; at: string }
+  | { kind: 'installed'; version?: string; at: string }
+  | { kind: 'error'; text: string; at: string };
+
+function nowHm(): string {
+  return new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+}
+
 const STRENGTH_LABEL: Record<string, string> = {
   os_protected: '系统凭据保护',
   dpapi: 'Windows DPAPI',
@@ -75,7 +86,7 @@ export function SettingsView({ system }: Props) {
   const [diagBusy, setDiagBusy] = useState(false);
   const [updaterOn, setUpdaterOn] = useState(false);
   const [updBusy, setUpdBusy] = useState(false);
-  const [upd, setUpd] = useState<{ version: string; notes: string } | null>(null);
+  const [upd, setUpd] = useState<UpdateCheck | null>(null);
 
   useEffect(() => {
     void updaterEnabled()
@@ -87,9 +98,13 @@ export function SettingsView({ system }: Props) {
     setUpdBusy(true);
     try {
       const found = await checkForUpdate();
-      setUpd(found ? { version: found.version, notes: found.notes } : { version: '', notes: '已是最新版本' });
+      setUpd(
+        found
+          ? { kind: 'found', version: found.version, notes: found.notes, at: nowHm() }
+          : { kind: 'latest', at: nowHm() },
+      );
     } catch (e) {
-      setUpd({ version: '', notes: `检查失败：${errorText(e)}` });
+      setUpd({ kind: 'error', text: errorText(e), at: nowHm() });
     } finally {
       setUpdBusy(false);
     }
@@ -99,9 +114,9 @@ export function SettingsView({ system }: Props) {
     setUpdBusy(true);
     try {
       await installUpdate();
-      setUpd({ version: '', notes: '更新已安装，重启 BinTier 后生效' });
+      setUpd({ kind: 'installed', version: upd?.kind === 'found' ? upd.version : undefined, at: nowHm() });
     } catch (e) {
-      setUpd({ version: '', notes: `安装失败：${errorText(e)}` });
+      setUpd({ kind: 'error', text: errorText(e), at: nowHm() });
     } finally {
       setUpdBusy(false);
     }
@@ -256,12 +271,7 @@ export function SettingsView({ system }: Props) {
           <div className="services-head-actions">
             {updaterOn && (
               <button className="small" disabled={updBusy} onClick={() => void checkUpd()}>
-                {updBusy ? '处理中…' : '检查更新'}
-              </button>
-            )}
-            {upd?.version && (
-              <button className="small primary" disabled={updBusy} onClick={() => void applyUpd()}>
-                安装 {upd.version}
+                {updBusy ? '检查中…' : '检查更新'}
               </button>
             )}
             <button className="small" onClick={() => void openReleasesPage()}>
@@ -269,7 +279,34 @@ export function SettingsView({ system }: Props) {
             </button>
           </div>
         </div>
-        {upd?.notes && <p className="dim small settings-diag-path">{upd.notes}</p>}
+        {/* 检查结果单独成块：换成一行灰字时，用户会以为按钮没反应。 */}
+        {upd && (
+          <div className={`upd-card upd-${upd.kind}`} role="status">
+            <span className="upd-mark" aria-hidden="true">
+              {upd.kind === 'found' ? '↑' : upd.kind === 'latest' ? '✓' : upd.kind === 'installed' ? '⟳' : '!'}
+            </span>
+            <div className="upd-body">
+              <span className="upd-title">
+                {upd.kind === 'found' && `发现新版本 v${upd.version}`}
+                {upd.kind === 'latest' && '已是最新版本'}
+                {upd.kind === 'installed' && `v${upd.version ?? ''} 已下载安装`}
+                {upd.kind === 'error' && '检查更新失败'}
+              </span>
+              <span className="upd-sub">
+                {upd.kind === 'found' && `当前 v${draft.app_version} · ${upd.at} 检查`}
+                {upd.kind === 'latest' && `当前 v${draft.app_version} · ${upd.at} 检查`}
+                {upd.kind === 'installed' && '关掉 BinTier 再打开，就是新版本了'}
+                {upd.kind === 'error' && `${upd.text} · ${upd.at}`}
+              </span>
+              {upd.kind === 'found' && upd.notes && <span className="upd-notes">{upd.notes}</span>}
+            </div>
+            {upd.kind === 'found' && (
+              <button className="primary upd-cta" disabled={updBusy} onClick={() => void applyUpd()}>
+                {updBusy ? '正在下载…' : `立即更新到 v${upd.version}`}
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="panel settings-section">

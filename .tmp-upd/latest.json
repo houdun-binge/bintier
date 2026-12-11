@@ -1,0 +1,11 @@
+{
+  "pub_date": "2026-12-11T03:28:29.0548374Z",
+  "version": "1.1.1",
+  "platforms": {
+    "windows-x86_64": {
+      "url": "https://github.com/houdun-binge/bintier/releases/download/v1.1.1/BinTier_1.1.1_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUWUl5R1dIV2xrQm1jeDJRM01Nb0N6cDM5UVdOcFdBdy9YSGtzV2x1NzU3SDlIWFYzQnVRVFcydndHNWhXTmE0V2IrWVJ6UHIzSnVBUVdoMFdaY3phQjlHeVZxWTJkQWdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTU5NzA4CWZpbGU6QmluVGllcl8xLjEuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xLjEKNE9DcEhOZVFpMEVGMXFJazcyalhBZFdDKzJhdjlHaWRLdndwUHhodVZNNEtGTWZWcEJPdFh4ZjNzR09IYUtqMGQwWTF2YWdnMDJqeWlQd0VWaVNCQ3c9PQo="
+    }
+  },
+  "notes": "BinTier v1.1.1"
+}

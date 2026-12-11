@@ -503,6 +503,69 @@ button.badge:hover {
   background: rgba(75, 163, 255, 0.1);
 }
 
+/* 新版本横幅：整条用强调色填充。信息条只值一行淡蓝，
+ * 但「有新版本」是用户要动手的事，必须比页面里任何东西都显眼。 */
+.banner-update {
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #04121f;
+  background: linear-gradient(90deg, #4ba3ff 0%, #7cc4ff 100%);
+  border-bottom: 1px solid rgba(75, 163, 255, 0.75);
+}
+
+.banner-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.banner-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(4, 18, 31, 0.16);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.banner-cta {
+  flex: 0 0 auto;
+  padding: 5px 14px;
+  border-radius: 7px;
+  border: 1px solid rgba(4, 18, 31, 0.35);
+  background: #04121f;
+  color: #eaf4ff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.banner-cta:hover {
+  background: #0b2136;
+}
+
+.banner-close-x {
+  flex: 0 0 auto;
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  color: rgba(4, 18, 31, 0.72);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.banner-close-x:hover {
+  color: #04121f;
+}
+
 /* -- 布局 ---------------------------------------------------------------- */
 
 .layout {
@@ -3577,5 +3640,102 @@ input.switch:focus-visible {
   margin: 8px 0 0;
   line-height: 1.6;
   word-break: break-all;
+}
+
+/* -- 更新检查结果 -------------------------------------------------------- */
+
+/* 发现新版本时这一块要抢眼睛：图标 + 加粗标题 + 主按钮，
+ * 和「已是最新」用不同的底色区分，避免两者看起来一样。 */
+.upd-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.upd-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.upd-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.upd-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.upd-sub {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.upd-notes {
+  font-size: 12px;
+  color: var(--text-dim);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.upd-cta {
+  flex: 0 0 auto;
+}
+
+.upd-found {
+  border-color: rgba(75, 163, 255, 0.55);
+  background: linear-gradient(90deg, rgba(75, 163, 255, 0.16), rgba(75, 163, 255, 0.05));
+}
+
+.upd-found .upd-mark {
+  background: var(--accent);
+  color: #06121f;
+}
+
+.upd-found .upd-title {
+  color: #d5e9ff;
+}
+
+.upd-latest {
+  border-color: rgba(61, 220, 151, 0.35);
+  background: rgba(61, 220, 151, 0.07);
+}
+
+.upd-latest .upd-mark {
+  background: rgba(61, 220, 151, 0.18);
+  color: var(--p2p);
+}
+
+.upd-installed .upd-mark {
+  background: rgba(61, 220, 151, 0.18);
+  color: var(--p2p);
+}
+
+.upd-error {
+  border-color: rgba(255, 107, 107, 0.45);
+  background: rgba(255, 107, 107, 0.09);
+}
+
+.upd-error .upd-mark {
+  background: rgba(255, 107, 107, 0.18);
+  color: var(--danger);
 }
 
