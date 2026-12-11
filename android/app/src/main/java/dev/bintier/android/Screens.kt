@@ -277,6 +277,8 @@ fun NetworksScreen(
                 Text("导入网络", style = MaterialTheme.typography.titleMedium, color = Accent)
             }
         }
+        Spacer(Modifier.height(10.dp))
+        GhostButton("+ 新建网络") { EtState.showNewNetwork = true }
 
         Spacer(Modifier.height(24.dp))
         SectionLabel("成员")

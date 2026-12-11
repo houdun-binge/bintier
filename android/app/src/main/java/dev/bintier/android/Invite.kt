@@ -80,6 +80,58 @@ object Invite {
     fun networkNameOf(toml: String): String =
         Regex("""network_name\s*=\s*"([^"]*)"""").find(toml)?.groupValues?.get(1) ?: "未知网络"
 
+    /**
+     * 按桌面端的字段生成配置：手机端只负责填表，生成规则与桌面一致，
+     * 这样两边导出的实例可以互导。
+     */
+    fun renderToml(
+        hostname: String,
+        networkName: String,
+        secret: String,
+        dhcp: Boolean,
+        ipv4: String,
+        peers: List<String>,
+        listenPort: Int?,
+        proxies: List<String>,
+    ): String {
+        val sb = StringBuilder()
+        sb.appendLine("instance_name = \"android\"")
+        sb.appendLine("hostname = \"${escape(hostname.ifBlank { "android" })}\"")
+        if (dhcp) {
+            sb.appendLine("dhcp = true")
+        } else if (ipv4.isNotBlank()) {
+            sb.appendLine("ipv4 = \"${escape(ipv4)}\"")
+        }
+        if (listenPort != null) {
+            sb.appendLine("listeners = [")
+            sb.appendLine("    \"tcp://0.0.0.0:$listenPort\",")
+            sb.appendLine("    \"udp://0.0.0.0:$listenPort\",")
+            sb.appendLine("]")
+        } else {
+            sb.appendLine("listeners = []")
+        }
+        sb.appendLine()
+        peers.filter { it.isNotBlank() }.forEach { p ->
+            sb.appendLine("[[peer]]")
+            sb.appendLine("uri = \"${escape(p)}\"")
+            sb.appendLine()
+        }
+        sb.appendLine("[network_identity]")
+        sb.appendLine("network_name = \"${escape(networkName)}\"")
+        if (secret.isNotBlank()) sb.appendLine("network_secret = \"${escape(secret)}\"")
+        sb.appendLine()
+        proxies.filter { it.isNotBlank() }.forEach { c ->
+            sb.appendLine("[[proxy_network]]")
+            sb.appendLine("cidr = \"${escape(c)}\"")
+            sb.appendLine()
+        }
+        sb.appendLine("[flags]")
+        sb.appendLine("latency_first = true")
+        sb.appendLine("private_mode = true")
+        sb.appendLine("encryption_algorithm = \"aes-gcm\"")
+        return sb.toString()
+    }
+
     /** 把本地 TOML 还原成邀请链接，用于「分享」给别人的手机。 */
     fun toLink(toml: String): String? {
         val name = Regex("""network_name\s*=\s*"([^"]*)"""").find(toml)?.groupValues?.get(1)

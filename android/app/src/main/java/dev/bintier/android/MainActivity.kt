@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
             }
             if (intent?.getStringExtra("screen") == "perapp") EtState.showPerApp = true
             if (intent?.getStringExtra("screen") == "detail") EtState.showDetail = true
+            if (intent?.getStringExtra("screen") == "new") EtState.showNewNetwork = true
         }
         refreshConfig()
         handleIncoming(intent)
@@ -76,12 +77,19 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
-                        bottomBar = { if (!EtState.showPerApp && !EtState.showDetail) BottomBar() },
+                        bottomBar = {
+                            if (!EtState.showPerApp && !EtState.showDetail && !EtState.showNewNetwork) BottomBar()
+                        },
                     ) { padding ->
                         if (EtState.showDetail) {
                             DetailScreen(androidx.compose.ui.Modifier.padding(padding))
                         } else if (EtState.showPerApp) {
                             PerAppScreen(androidx.compose.ui.Modifier.padding(padding))
+                        } else if (EtState.showNewNetwork) {
+                            NewNetworkScreen(androidx.compose.ui.Modifier.padding(padding)) { toml ->
+                                importText(toml)
+                                EtState.tab = Tab.Networks
+                            }
                         } else {
                             Shell(
                                 modifier = androidx.compose.ui.Modifier.padding(padding),
@@ -110,6 +118,7 @@ class MainActivity : ComponentActivity() {
             }
             if (intent.getStringExtra("screen") == "perapp") EtState.showPerApp = true
             if (intent.getStringExtra("screen") == "detail") EtState.showDetail = true
+            if (intent.getStringExtra("screen") == "new") EtState.showNewNetwork = true
         }
     }
 
