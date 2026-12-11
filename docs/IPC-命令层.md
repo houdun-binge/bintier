@@ -9,7 +9,7 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
                                                     错误统一为 IpcError{code,message,hint,detail}
 ```
 
-- 名字表：`bin_ipc::COMMANDS`（42 条；桌面壳另有 `dispatch_cmd` / `restart_elevated` / `open_service` / `service_copy_text` / `hide_main_window` / `quit_and_stop_all` 等壳内命令不在表中）
+- 名字表：`bin_ipc::COMMANDS`（46 条；桌面壳另有 `dispatch_cmd` / `restart_elevated` / `open_service` / `service_copy_text` / `hide_main_window` / `quit_and_stop_all` 等壳内命令不在表中）
 - JSON 路由：`bin_ipc::dispatch(backend, name, args)`
 - Tauri 薄壳：`crates/bintier-desktop/src/commands.rs`（1–3 行/条，只做类型映射）
 - CLI 入口：`bintier-cli ipc call <name> '<json>'`（走 `dispatch`，与前端同一条路径）
@@ -46,6 +46,10 @@ bintier-cli ipc call start_instance '{...}'  ─┘        │
 | `remove_acl_rule` | `ruleId` | `AclRuleView[]`（整表） | — |
 | `preview_acl` | — | `string`（PowerShell 脚本，不执行） | — |
 | `apply_acl` | — | `ApplyAclView {applied, script}` | `E5001`（未提权）`B1008`（防火墙写入失败） |
+| `list_members` | — | `MemberView[]` | — |
+| `upsert_member` | `memberId?` + `input: UpsertMemberInput` | `MemberView[]`（整表） | `B1005` |
+| `remove_member` | `memberId` | `MemberView[]`（整表） | — |
+| `invite_member` | `memberId` + `instanceId` + `includeSecret?` | `MemberInviteView {link, includes_secret, members}` | `B1005` |
 | `purge_events` | — | `PurgeEventsView` | — |
 | `list_instances` | — | `InstanceView[]` | — |
 | `get_instance` | `instanceId` | `InstanceView` | `B1004` |

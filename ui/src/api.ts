@@ -23,6 +23,8 @@ import type {
   KernelView,
   ListenersSection,
   LogTail,
+  MemberInviteView,
+  MemberView,
   MetricsView,
   NetworkView,
   NodeInfo,
@@ -40,6 +42,7 @@ import type {
   UpdateServerInput,
   UpdateServiceInput,
   UpdateSettingsInput,
+  UpsertMemberInput,
   UpsertAclRuleInput,
   UpsertNetworkInput,
   VerifyView,
@@ -153,6 +156,14 @@ export const api = {
   previewAcl: () => call<string>('preview_acl'),
   /** 应用到本机 Windows 防火墙，需要管理员权限。 */
   applyAcl: () => call<ApplyAclView>('apply_acl'),
+  /** 本地成员簿。 */
+  members: () => call<MemberView[]>('list_members'),
+  upsertMember: (input: UpsertMemberInput, memberId?: string) =>
+    call<MemberView[]>('upsert_member', { memberId, input }),
+  removeMember: (memberId: string) => call<MemberView[]>('remove_member', { memberId }),
+  /** 生成邀请链接（可含密钥），并把最近邀请时间写回成员档案。 */
+  inviteMember: (memberId: string, instanceId: string, includeSecret = false) =>
+    call<MemberInviteView>('invite_member', { memberId, instanceId, includeSecret }),
   /** 清掉指向已删除实例的事件；活实例的历史不动。 */
   purgeEvents: () => call<PurgeEventsView>('purge_events'),
   listInstances: () => call<InstanceView[]>('list_instances'),

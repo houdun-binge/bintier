@@ -14,10 +14,11 @@ use bin_config::ListenersSection;
 use bin_ipc::{
     AclRuleView, AddServerInput, AddServiceInput, ApplyAclView, CreateInstanceInput,
     DashboardView, DownloadKernelInput, ImportKernelInput, InstanceDetailView, InstanceView,
-    IpcError, KernelProgress, KernelView, LogTail, MetricsView, NetworkView, NodeView,
-    PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, ServerView, ServiceView,
-    SettingsView, ShareLinkView, SystemView, TopologyView, UpdateInstanceInput, UpdateServerInput,
-    UpdateServiceInput, UpdateSettingsInput, UpsertAclRuleInput, UpsertNetworkInput, VerifyView,
+    IpcError, KernelProgress, KernelView, LogTail, MemberInviteView, MemberView, MetricsView,
+    NetworkView, NodeView, PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView,
+    ServerView, ServiceView, SettingsView, ShareLinkView, SystemView, TopologyView,
+    UpdateInstanceInput, UpdateServerInput, UpdateServiceInput, UpdateSettingsInput,
+    UpsertAclRuleInput, UpsertMemberInput, UpsertNetworkInput, VerifyView,
 };
 
 use crate::AppState;
@@ -165,6 +166,44 @@ pub fn preview_acl(state: State<'_, AppState>) -> Result<String, IpcError> {
 #[tauri::command]
 pub fn apply_acl(state: State<'_, AppState>) -> Result<ApplyAclView, IpcError> {
     state.backend.apply_acl()
+}
+
+// -- 成员 ---------------------------------------------------------------
+
+#[tauri::command]
+pub fn list_members(state: State<'_, AppState>) -> Result<Vec<MemberView>, IpcError> {
+    state.backend.members()
+}
+
+#[tauri::command]
+pub fn upsert_member(
+    state: State<'_, AppState>,
+    member_id: Option<String>,
+    input: UpsertMemberInput,
+) -> Result<Vec<MemberView>, IpcError> {
+    state.backend.upsert_member(member_id.as_deref(), input)
+}
+
+#[tauri::command]
+pub fn remove_member(
+    state: State<'_, AppState>,
+    member_id: String,
+) -> Result<Vec<MemberView>, IpcError> {
+    state.backend.remove_member(&member_id)
+}
+
+#[tauri::command]
+pub fn invite_member(
+    state: State<'_, AppState>,
+    member_id: String,
+    instance_id: String,
+    include_secret: Option<bool>,
+) -> Result<MemberInviteView, IpcError> {
+    state.backend.invite_member(
+        &member_id,
+        &instance_id,
+        include_secret.unwrap_or(false),
+    )
 }
 
 /// 总览页聚合。一次调用覆盖所有实例，避免前端 3N 次调用。

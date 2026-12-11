@@ -28,11 +28,12 @@ use serde::{Deserialize, Serialize};
 use crate::dto::{
     AclRuleView, AddServerInput, AddServiceInput, ApplyAclView, CreateInstanceInput,
     DashboardInstance, DashboardSampling, DashboardTotals, DashboardView, DownloadKernelInput,
-    ImportKernelInput, InstanceDetailView, InstanceView, KernelView, LogTail, MetricsSample,
-    MetricsView, NetworkView, NodeView, PreflightIssue, PreflightReport, PurgeEventsView,
-    RemoteKernelView, RoutesView, RunningView, ServerView, ServiceView, SettingsView,
-    ShareLinkView, SystemView, TimelineEntry, TopologyView, UpdateInstanceInput, UpdateServerInput,
-    UpdateServiceInput, UpdateSettingsInput, UpsertAclRuleInput, UpsertNetworkInput, VerifyView,
+    ImportKernelInput, InstanceDetailView, InstanceView, KernelView, LogTail, MemberInviteView,
+    MemberView, MetricsSample, MetricsView, NetworkView, NodeView, PreflightIssue,
+    PreflightReport, PurgeEventsView, RemoteKernelView, RoutesView, RunningView, ServerView,
+    ServiceView, SettingsView, ShareLinkView, SystemView, TimelineEntry, TopologyView,
+    UpdateInstanceInput, UpdateServerInput, UpdateServiceInput, UpdateSettingsInput,
+    UpsertAclRuleInput, UpsertMemberInput, UpsertNetworkInput, VerifyView,
 };
 use crate::error::{code, IpcError};
 use crate::events::AppEvent;
@@ -1249,6 +1250,80 @@ impl Backend {
         })
     }
 
+    // -- 成员簿（本地化，不触云） ------------------------------------------
+
+    pub fn members(&self) -> Result<Vec<MemberView>, IpcError> {
+        let inner = self.lock();
+        members_of(&inner)
+    }
+
+    /// `member_id = None` 表示新增；返回刷新后的整表。
+    pub fn upsert_member(
+        &self,
+        member_id: Option<&str>,
+        input: UpsertMemberInput,
+    ) -> Result<Vec<MemberView>, IpcError> {
+        let inner = self.lock();
+        if input.name.trim().is_empty() {
+            return Err(IpcError::bad_input(
+                "成员名不能为空",
+                "写个能认出来的名字，例如「小李的笔记本」",
+            ));
+        }
+        let mut member = bin_config::MemberProfile::new(&input.name, input.role);
+        member.instance_id = input.instance_id.filter(|s| !s.trim().is_empty());
+        member.note = input.note.trim().to_string();
+        let store = inner.mgr.store();
+        match member_id {
+            Some(id) => store.update_member(id, member).map_err(member_input_error)?,
+            None => store.add_member(member).map_err(member_input_error)?,
+        };
+        members_of(&inner)
+    }
+
+    pub fn remove_member(&self, member_id: &str) -> Result<Vec<MemberView>, IpcError> {
+        let inner = self.lock();
+        inner
+            .mgr
+            .store()
+            .delete_member(member_id)
+            .map_err(member_input_error)?;
+        members_of(&inner)
+    }
+
+    /// 生成邀请链接，并把「最近邀请时间 / 绑定实例」写回成员档案。
+    ///
+    /// 不持有锁调用 `share_instance`：那个方法自己要加锁，嵌套会死锁。
+    pub fn invite_member(
+        &self,
+        member_id: &str,
+        instance_id: &str,
+        include_secret: bool,
+    ) -> Result<MemberInviteView, IpcError> {
+        {
+            let inner = self.lock();
+            let members = inner.mgr.store().members().map_err(IpcError::from)?;
+            if !members.iter().any(|m| m.id == member_id) {
+                return Err(IpcError::bad_input("成员不存在", "刷新列表后重试"));
+            }
+        }
+        let link = self.share_instance(instance_id, include_secret)?;
+        {
+            let inner = self.lock();
+            inner
+                .mgr
+                .store()
+                .mark_member_invited(member_id, instance_id)
+                .map_err(member_input_error)?;
+        }
+        let inner = self.lock();
+        Ok(MemberInviteView {
+            link: link.link,
+            includes_secret: link.includes_secret,
+            members: members_of(&inner)?,
+        })
+    }
+
     pub fn log_tail(&self, id: &str, lines: Option<usize>) -> Result<LogTail, IpcError> {
         let inner = self.lock();
         let cfg = inner.mgr.get(id).map_err(IpcError::from)?;
@@ -2186,6 +2261,51 @@ fn acl_input_error(e: bin_config::ConfigError) -> IpcError {
                 ),
                 "acl.note" => ("备注最多 200 字", "删掉一些再保存"),
                 _ => ("ACL 规则不合法", "检查规则名、网段与端口后重试"),
+            };
+            IpcError::bad_input(message, hint)
+        }
+        other => IpcError::from(other),
+    }
+}
+
+/// 成员列表：档案 + 绑定实例的现名。
+fn members_of(inner: &Inner) -> Result<Vec<MemberView>, IpcError> {
+    let members = inner.mgr.store().members().map_err(IpcError::from)?;
+    let configs = inner.mgr.list().map_err(IpcError::from)?;
+    Ok(members
+        .into_iter()
+        .map(|m| {
+            let instance_name = m
+                .instance_id
+                .as_deref()
+                .and_then(|id| configs.iter().find(|c| c.id == id))
+                .map(|c| c.name.clone())
+                .unwrap_or_default();
+            MemberView {
+                id: m.id,
+                name: m.name,
+                role: m.role,
+                instance_id: m.instance_id,
+                instance_name,
+                note: m.note,
+                last_invited_at: m.last_invited_at,
+                created_at: m.created_at,
+                updated_at: m.updated_at,
+            }
+        })
+        .collect())
+}
+
+fn member_input_error(e: bin_config::ConfigError) -> IpcError {
+    match e {
+        bin_config::ConfigError::Validation { field, .. } => {
+            let (message, hint) = match field {
+                "member.name" => (
+                    "成员名不能为空、不能重复，最长 64 个字符",
+                    "写个能认出来的名字，例如「小李的笔记本」",
+                ),
+                "member.note" => ("备注最多 200 字", "删掉一些再保存"),
+                _ => ("成员档案不合法", "检查名字与角色后重试"),
             };
             IpcError::bad_input(message, hint)
         }

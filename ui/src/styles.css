@@ -3390,3 +3390,169 @@ input.switch:focus-visible {
   overflow: auto;
 }
 
+/* ---------------------------------------------------------------------------
+   成员页（本地成员簿）
+   -------------------------------------------------------------------------- */
+.members-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 22px 28px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.member-policy {
+  border: 1px solid rgba(75, 163, 255, 0.3);
+  background: rgba(75, 163, 255, 0.06);
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-dim);
+}
+
+.member-policy strong {
+  color: var(--accent);
+  margin-right: 4px;
+}
+
+.member-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 12px;
+}
+
+.member-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 15px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  min-width: 0;
+}
+
+.member-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.member-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  font-size: 14px;
+  flex: none;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+.member-avatar.role-owner {
+  color: var(--accent);
+  border-color: rgba(75, 163, 255, 0.4);
+}
+
+.member-avatar.role-guest {
+  color: var(--relay);
+  border-color: rgba(240, 180, 41, 0.4);
+}
+
+.member-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.member-title h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-role {
+  flex: none;
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--text-dim);
+}
+
+.member-role.role-owner {
+  color: var(--accent);
+  border-color: rgba(75, 163, 255, 0.35);
+}
+
+.member-role.role-guest {
+  color: var(--relay);
+  border-color: rgba(240, 180, 41, 0.35);
+}
+
+.member-meta {
+  line-height: 1.5;
+}
+
+.member-note {
+  margin: 0;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.member-actions {
+  display: flex;
+  gap: 7px;
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+
+.members-empty {
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  padding: 26px 28px;
+}
+
+.members-empty h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.members-empty p {
+  margin: 0;
+  max-width: 620px;
+  line-height: 1.7;
+}
+
+.invite-link {
+  width: 100%;
+  margin-top: 10px;
+  font: inherit;
+  font-size: 12px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+  outline: none;
+}
+

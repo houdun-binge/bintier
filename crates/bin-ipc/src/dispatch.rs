@@ -45,6 +45,10 @@ pub const COMMANDS: &[&str] = &[
     "remove_acl_rule",
     "preview_acl",
     "apply_acl",
+    "list_members",
+    "upsert_member",
+    "remove_member",
+    "invite_member",
     "listener_defaults",
     "list_instances",
     "get_instance",
@@ -105,6 +109,23 @@ pub fn dispatch(backend: &Backend, name: &str, args: Value) -> Result<Value, Ipc
         "remove_acl_rule" => out(backend.remove_acl_rule(&req_str(&args, "ruleId")?)?),
         "preview_acl" => out(backend.preview_acl()?),
         "apply_acl" => out(backend.apply_acl()?),
+        "list_members" => out(backend.members()?),
+        "upsert_member" => {
+            let id = args.get("memberId").and_then(Value::as_str).map(str::to_string);
+            out(backend.upsert_member(id.as_deref(), req(&args, "input")?)?)
+        }
+        "remove_member" => out(backend.remove_member(&req_str(&args, "memberId")?)?),
+        "invite_member" => {
+            let secret = args
+                .get("includeSecret")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            out(backend.invite_member(
+                &req_str(&args, "memberId")?,
+                &req_str(&args, "instanceId")?,
+                secret,
+            )?)
+        }
 
         // -- 实例查询 -----------------------------------------------------
         "list_instances" => out(backend.list_instances()?),

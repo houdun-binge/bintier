@@ -18,6 +18,8 @@ pub const SERVERS_FILE: &str = "servers.bin.toml";
 pub const SERVICES_FILE: &str = "services.bin.toml";
 /// ACL 规则档案（本机防火墙代偿）。
 pub const ACL_FILE: &str = "acl.bin.toml";
+/// 本地成员簿。
+pub const MEMBERS_FILE: &str = "members.bin.toml";
 
 #[derive(Debug, Clone)]
 pub struct BinPaths {
@@ -68,6 +70,10 @@ impl BinPaths {
 
     pub fn acl_file(&self) -> PathBuf {
         self.base.join(ACL_FILE)
+    }
+
+    pub fn members_file(&self) -> PathBuf {
+        self.base.join(MEMBERS_FILE)
     }
 
     /// 实例目录：`instances/<id>/`。
