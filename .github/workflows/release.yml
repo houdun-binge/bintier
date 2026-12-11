@@ -15,6 +15,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # 标签版本必须等于 tauri.conf.json 的 version：
+      # 否则 latest.json 声称的版本和安装包实际版本不一致，客户端会反复提示同一个更新。
+      - name: Check tag matches app version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $ver = (Get-Content crates/bintier-desktop/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($ver -ne $tag) { throw "tag $tag 与 tauri.conf.json 版本 $ver 不一致" }
+          Write-Host "version ok: $ver"
+
       - uses: actions/setup-node@v5
         with:
           node-version: 20
