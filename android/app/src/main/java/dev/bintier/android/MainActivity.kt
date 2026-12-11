@@ -198,6 +198,12 @@ class MainActivity : ComponentActivity() {
             EtState.log("还没有网络，先导入一个")
             return
         }
+        // 代理型实例不需要 VPN 授权。
+        val cfg = ConfigStore.current(this)?.toml
+        if (cfg != null && Invite.socks5Port(cfg) != null) {
+            startVpn()
+            return
+        }
         val prepare = VpnService.prepare(this)
         if (prepare != null) {
             vpnConsent.launch(prepare)
