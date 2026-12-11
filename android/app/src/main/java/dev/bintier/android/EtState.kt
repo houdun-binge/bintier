@@ -25,6 +25,9 @@ object EtState {
     var services by mutableStateOf<List<ServiceItem>>(emptyList())
     var servers by mutableStateOf<List<ServerItem>>(emptyList())
     var members by mutableStateOf<List<MemberItem>>(emptyList())
+    var showPerApp by mutableStateOf(false)
+    var perAppMode by mutableStateOf("all")
+    var allowedApps by mutableStateOf<Set<String>>(emptySet())
     /** 实时速率（字节/秒），来自内核连接统计。 */
     var rxRate by mutableStateOf(0L)
     var txRate by mutableStateOf(0L)

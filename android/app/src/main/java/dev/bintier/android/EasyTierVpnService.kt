@@ -122,10 +122,22 @@ class EasyTierVpnService : VpnService() {
             .addAddress(ip, plen)
         builder.addRoute(networkAddress(ip, plen), plen)
         routes.forEach { (a, p) -> builder.addRoute(a, p) }
-        try {
-            builder.addDisallowedApplication(packageName)
-        } catch (e: Exception) {
-            EtState.log("排除自身失败: ${e.message}")
+        // 分应用代理：选中模式下只把这些 App 的流量接进 TUN。
+        val mode = AppStore.perAppMode(this)
+        val allowed = AppStore.allowedApps(this)
+        if (mode == "selected" && allowed.isNotEmpty()) {
+            var ok = 0
+            allowed.forEach { pkg ->
+                if (pkg == packageName) return@forEach
+                runCatching { builder.addAllowedApplication(pkg) }.onSuccess { ok += 1 }
+            }
+            EtState.log("分应用代理：仅 $ok 个 App 走内网")
+        } else {
+            try {
+                builder.addDisallowedApplication(packageName)
+            } catch (e: Exception) {
+                EtState.log("排除自身失败: ${e.message}")
+            }
         }
 
         val fd = builder.establish()

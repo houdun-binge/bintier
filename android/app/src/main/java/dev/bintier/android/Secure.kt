@@ -164,4 +164,21 @@ object AppStore {
         root.put("servers", kept)
         write(ctx, root)
     }
+
+    // ---- 分应用代理：mode = "all" 全部应用 / "selected" 仅选中的应用 ----
+    fun perAppMode(ctx: Context): String = read(ctx).optString("perAppMode", "all")
+
+    fun allowedApps(ctx: Context): Set<String> {
+        val a = arr(read(ctx), "allowed")
+        return (0 until a.length()).mapNotNull { a.optString(it).takeIf { s -> s.isNotEmpty() } }.toSet()
+    }
+
+    fun setPerApp(ctx: Context, mode: String, allowed: Set<String>) {
+        val root = read(ctx)
+        root.put("perAppMode", mode)
+        val a = JSONArray()
+        allowed.forEach { a.put(it) }
+        root.put("allowed", a)
+        write(ctx, root)
+    }
 }

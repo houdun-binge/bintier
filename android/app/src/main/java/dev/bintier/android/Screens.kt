@@ -493,7 +493,26 @@ fun SettingsScreen(modifier: Modifier) {
     PageScaffold(modifier, "设置", null) {
         SectionLabel("连接")
         CardSurface {
-            SettingRow("分应用代理", "选择哪些 App 走内网", enabled = false)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { EtState.showPerApp = true },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("分应用代理", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text(
+                        if (EtState.perAppMode == "selected") {
+                            "仅 ${EtState.allowedApps.size} 个 App 走内网"
+                        } else {
+                            "全部应用都能访问内网"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+                Text("›", fontSize = 20.sp, color = TextSecondary)
+            }
             HorizontalDivider(color = Divider, modifier = Modifier.padding(vertical = 14.dp))
             SettingRow("自动重连", "网络切换后自动恢复", enabled = true)
         }
