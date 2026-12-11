@@ -107,6 +107,13 @@ object ConfigStore {
         write(ctx, next, if (selected == id) next.firstOrNull()?.id else selected)
     }
 
+    /** 编辑已有网络：保持 id 与选中状态不变。 */
+    fun update(ctx: Context, id: String, toml: String) {
+        val (nets, selected) = read(ctx)
+        val next = nets.map { if (it.id == id) Net(id, Invite.networkNameOf(toml), toml) else it }
+        write(ctx, next, selected)
+    }
+
     fun clear(ctx: Context) {
         prefs(ctx).edit().remove(KEY_BLOB).apply()
     }

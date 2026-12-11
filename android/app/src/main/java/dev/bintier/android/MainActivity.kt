@@ -55,17 +55,9 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = true
         }
         onboarded = AppStore.onboardingDone(this)
-        // 调试用：adb 可以直接落到某个标签页看布局。
-        if (BuildConfig.DEBUG) {
-            intent?.getStringExtra("tab")?.let { name ->
-                Tab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { EtState.tab = it }
-            }
-            if (intent?.getStringExtra("screen") == "perapp") EtState.showPerApp = true
-            if (intent?.getStringExtra("screen") == "detail") EtState.showDetail = true
-            if (intent?.getStringExtra("screen") == "new") EtState.showNewNetwork = true
-        }
         refreshConfig()
         handleIncoming(intent)
+        applyDebugIntent(intent)
 
         setContent {
             BinTierTheme {
@@ -78,7 +70,7 @@ class MainActivity : ComponentActivity() {
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
                         bottomBar = {
-                            if (!EtState.showPerApp && !EtState.showDetail && !EtState.showNewNetwork) BottomBar()
+                            if (!EtState.showPerApp && !EtState.showDetail && !EtState.showNewNetwork && !EtState.showEdit) BottomBar()
                         },
                     ) { padding ->
                         if (EtState.showDetail) {
@@ -89,6 +81,15 @@ class MainActivity : ComponentActivity() {
                             NewNetworkScreen(androidx.compose.ui.Modifier.padding(padding)) { toml ->
                                 importText(toml)
                                 EtState.tab = Tab.Networks
+                            }
+                        } else if (EtState.showEdit) {
+                            val net = EtState.networks.firstOrNull { it.id == EtState.editId }
+                            if (net != null) {
+                                EditScreen(androidx.compose.ui.Modifier.padding(padding), net.toml) { edited ->
+                                    ConfigStore.update(this, net.id, edited)
+                                    refreshConfig()
+                                    EtState.log("已保存 ${Invite.networkNameOf(edited)}")
+                                }
                             }
                         } else {
                             Shell(
@@ -112,13 +113,23 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         handleIncoming(intent)
         refreshConfig()
-        if (BuildConfig.DEBUG) {
-            intent.getStringExtra("tab")?.let { name ->
-                Tab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { EtState.tab = it }
+        applyDebugIntent(intent)
+    }
+
+    /** 仅 debug 包：adb 可以直接落到某个页面看布局。必须在 refreshConfig 之后调用。 */
+    private fun applyDebugIntent(intent: Intent?) {
+        if (!BuildConfig.DEBUG) return
+        intent?.getStringExtra("tab")?.let { name ->
+            Tab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { EtState.tab = it }
+        }
+        when (intent?.getStringExtra("screen")) {
+            "perapp" -> EtState.showPerApp = true
+            "detail" -> EtState.showDetail = true
+            "new" -> EtState.showNewNetwork = true
+            "edit" -> {
+                EtState.editId = EtState.networks.firstOrNull()?.id
+                EtState.showEdit = EtState.editId != null
             }
-            if (intent.getStringExtra("screen") == "perapp") EtState.showPerApp = true
-            if (intent.getStringExtra("screen") == "detail") EtState.showDetail = true
-            if (intent.getStringExtra("screen") == "new") EtState.showNewNetwork = true
         }
     }
 
