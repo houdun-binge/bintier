@@ -1,0 +1,16 @@
+# 构建产物与本地工具链路径
+.gradle/
+build/
+app/build/
+local.properties
+
+# 交叉编译出的内核库：由 build-apk.ps1 生成
+app/src/main/jniLibs/**/*.so
+
+# 运行时导入的网络配置（含密钥），只存在设备上
+app/src/main/assets/*.toml
+
+# 中间目录
+.build/
+.idea/
+*.iml
