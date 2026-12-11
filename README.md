@@ -193,9 +193,9 @@ cd ui && npx tsc --noEmit
 
 ## Code signing policy
 
-发布产物的签名策略见 [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md)
-（按 SignPath Foundation 要求：签名由 SignPath.io 提供、证书由 SignPath Foundation
-签发，附团队角色与隐私说明）。当前 `v1.1.0` 安装包尚未签名。
+发布产物的签名策略见 [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md)。
+当前 `v1.1.0` 安装包**尚未签名**，签名方案与接入步骤见
+[`docs/代码签名.md`](./docs/代码签名.md)。
 
 ## 许可
 

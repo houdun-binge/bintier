@@ -1,12 +1,12 @@
 # Code signing policy
 
-> 状态：已按 SignPath Foundation 要求建立本页，免费签名申请审核中。
-> 批准前发布的安装包均为**未签名**版本，签名生效后会在 Release 说明里注明。
+> 状态：**尚未启用代码签名**，当前所有安装包均为未签名版本。
+> 本页是按 SignPath Foundation 要求预先建立的策略声明，签名启用后生效。
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
+启用后的签名来源：free code signing provided by [SignPath.io](https://signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
 
 Only binaries produced by the public GitHub Actions workflow in this repository are
 signed. Every signing request is reviewed and approved manually by a project approver
