@@ -186,7 +186,9 @@ cd ui && npx tsc --noEmit
 - `docs/发布打包.md` —— 便携目录、压缩包与 NSIS/MSI 安装包步骤
 - `docs/OpenWrt-指引.md` —— 路由器侧 EasyTier 接入与排查
 - `docs/兼容性.md` —— 支持矩阵与发版前人工验证清单
+- `docs/威胁模型.md` —— 资产、信任边界、威胁与已知缺口
 - `SECURITY.md` / `PRIVACY.md` / `SUPPORT.md` —— 安全报告、隐私说明、报障流程
+- `EULA.md` —— 最终用户许可协议模板（发布前需法务复核）
 
 ## 许可
 

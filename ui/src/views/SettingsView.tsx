@@ -66,6 +66,11 @@ export function SettingsView({ system }: Props) {
   const [diag, setDiag] = useState<DiagnosticsView | null>(null);
   const [diagBusy, setDiagBusy] = useState(false);
 
+  // 报障时最常缺的两条环境信息：WebView2 内核与 Windows NT 版本。
+  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  const webview = ua.match(/Edg\/([\d.]+)/)?.[1] ?? '未知';
+  const winNt = ua.match(/Windows NT ([\d.]+)/)?.[1] ?? '未知';
+
   async function exportDiagnostics() {
     setDiagBusy(true);
     setMsg(null);
@@ -238,6 +243,10 @@ export function SettingsView({ system }: Props) {
           <dd className="mono">v{draft.app_version}</dd>
           <dt>平台</dt>
           <dd className="mono">{draft.platform}</dd>
+          <dt>Windows 版本</dt>
+          <dd className="mono">NT {winNt}</dd>
+          <dt>WebView2 内核</dt>
+          <dd className="mono">{webview}</dd>
           <dt>默认内核</dt>
           <dd className="mono">{draft.default_kernel_version || '未设置'}</dd>
           <dt>密钥保护</dt>
