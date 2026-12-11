@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
                                 onImport = ::importText,
                                 onSelect = ::selectNetwork,
                                 onShare = ::shareInvite,
-                                onOpenUrl = ::openUrl,
+                                onOpenService = ::openService,
                                 onRemoveNetwork = ::removeNetwork,
                                 onScan = ::startScan,
                             )
@@ -229,6 +229,30 @@ class MainActivity : ComponentActivity() {
         }.onFailure { EtState.log("打不开 $url") }
     }
 
+    /** 按类型拼出能交给系统打开的地址；没有对应客户端就把地址复制走。 */
+    private fun openService(s: ServiceItem) {
+        val raw = s.url.trim()
+        val scheme = when (s.type) {
+            "rdp" -> "rdp"
+            "ssh" -> "ssh"
+            "smb" -> "smb"
+            "http" -> "http"
+            "https" -> "https"
+            else -> null
+        }
+        val url = when {
+            raw.contains("://") -> raw
+            scheme != null -> "$scheme://$raw"
+            else -> "http://$raw"
+        }
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("服务地址", url))
+                EtState.log("没有能打开 $url 的应用，地址已复制")
+            }
+    }
+
     private fun startScan() {
         val options = ScanOptions().apply {
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -316,14 +340,14 @@ private fun Shell(
     onImport: (String) -> Unit,
     onSelect: (String) -> Unit,
     onShare: () -> Unit,
-    onOpenUrl: (String) -> Unit,
+    onOpenService: (ServiceItem) -> Unit,
     onRemoveNetwork: (String) -> Unit,
     onScan: () -> Unit,
 ) {
     when (EtState.tab) {
         Tab.Home -> HomeScreen(modifier, onConnect, onDisconnect)
         Tab.Networks -> NetworksScreen(modifier, onImport, onSelect, onShare, onRemoveNetwork, onScan)
-        Tab.Services -> ServicesScreen(modifier, onOpenUrl)
+        Tab.Services -> ServicesScreen(modifier, onOpenService)
         Tab.Servers -> ServersScreen(modifier)
         Tab.Settings -> SettingsScreen(modifier)
     }

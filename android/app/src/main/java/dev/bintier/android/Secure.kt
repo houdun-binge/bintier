@@ -51,7 +51,7 @@ object Secure {
     }.getOrNull()
 }
 
-data class ServiceItem(val id: String, val name: String, val url: String, val note: String)
+data class ServiceItem(val id: String, val name: String, val url: String, val note: String, val type: String = "auto")
 data class MemberItem(val id: String, val name: String, val role: String)
 data class ServerItem(val id: String, val uri: String, val note: String)
 
@@ -85,14 +85,27 @@ object AppStore {
         val a = arr(read(ctx), "services")
         return (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
-            ServiceItem(o.optString("id"), o.optString("name"), o.optString("url"), o.optString("note"))
+            ServiceItem(
+                o.optString("id"),
+                o.optString("name"),
+                o.optString("url"),
+                o.optString("note"),
+                o.optString("type", "auto"),
+            )
         }
     }
 
-    fun addService(ctx: Context, name: String, url: String, note: String = "") {
+    fun addService(ctx: Context, name: String, url: String, note: String = "", type: String = "auto") {
         val root = read(ctx)
         val a = arr(root, "services")
-        a.put(JSONObject().put("id", System.currentTimeMillis().toString()).put("name", name).put("url", url).put("note", note))
+        a.put(
+            JSONObject()
+                .put("id", System.currentTimeMillis().toString())
+                .put("name", name)
+                .put("url", url)
+                .put("note", note)
+                .put("type", type),
+        )
         root.put("services", a)
         write(ctx, root)
     }
