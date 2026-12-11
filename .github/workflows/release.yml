@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    name: Build installers
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/bintier-desktop
+
+      - name: Frontend build
+        working-directory: ui
+        run: |
+          npm ci
+          npm run build
+
+      # 不含 kernel/：安装包首次启动需要联网下载内核，或改用便携包。
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: crates/bintier-desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: BinTier ${{ github.ref_name }}
+          releaseBody: |
+            自动构建的 Windows 安装包（NSIS / MSI）。
+            需要离线内核时请使用同版本的便携包。
+          releaseDraft: true
+          prerelease: false
+          args: --bundles nsis,msi
