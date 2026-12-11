@@ -33,7 +33,6 @@ jobs:
           npm ci
           npm run build
 
-      # 本地构建没有这个能力文件（不带 updater feature），只在 CI 生成。
       - name: Enable updater capability
         shell: pwsh
         run: |
@@ -48,20 +47,23 @@ jobs:
           }
           '@ | Set-Content crates/bintier-desktop/capabilities/default.json -Encoding utf8
 
-      # 不含 kernel/：安装包首次启动需要联网下载内核，或改用便携包。
-      - uses: tauri-apps/tauri-action@v0
+      # 安装包不含 kernel/：首次启动需联网下载内核，或使用便携包。
+      - name: Build NSIS/MSI + updater artifacts
+        working-directory: crates/bintier-desktop
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: crates/bintier-desktop
-          tagName: ${{ github.ref_name }}
-          releaseName: BinTier ${{ github.ref_name }}
-          releaseBody: |
-            自动构建的 Windows 安装包（NSIS / MSI）。
-            需要离线内核时请使用同版本的便携包。
-          releaseDraft: true
-          prerelease: false
-          includeUpdaterJson: true
-          args: --features updater --bundles nsis,msi
+        run: npx --yes @tauri-apps/cli@2 build --features updater --bundles nsis,msi
+
+      - name: Create draft release and upload
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --draft --title "BinTier $tag" --notes "自动构建的 Windows 安装包（NSIS/MSI）。需要离线内核请用同版本便携包。"
+          }
+          Get-ChildItem "crates/bintier-desktop/target/release/bundle" -Recurse -File -Include *.exe,*.msi,*.sig,*.json |
+            ForEach-Object { gh release upload $tag $_.FullName --clobber }
