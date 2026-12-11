@@ -893,7 +893,7 @@ impl InstanceManager {
                 if self.effective_running(&other.id).is_none() {
                     continue;
                 }
-                let mut theirs = [
+                let theirs = [
                     other.listeners.tcp,
                     other.listeners.udp,
                     other.listeners.wg,

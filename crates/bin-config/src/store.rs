@@ -286,7 +286,7 @@ impl ConfigStore {
     }
 
     fn server_book(&self) -> Result<ServerBook> {
-        let mut book = ServerBook {
+        let book = ServerBook {
             schema_version: SERVER_SCHEMA_VERSION,
             servers: self.servers()?,
         };

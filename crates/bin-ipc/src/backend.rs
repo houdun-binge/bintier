@@ -2680,6 +2680,106 @@ mod tests {
     }
 
     #[test]
+    fn services_crud_round_trip() {
+        let (b, base) = backend();
+        let inst = b.create_instance(input("home-lan")).unwrap();
+        let input = AddServiceInput {
+            name: "NAS".into(),
+            kind: bin_config::ServiceKind::Http,
+            instance_id: inst.id.clone(),
+            host: "10.126.126.5".into(),
+            port: 5000,
+            username: String::new(),
+            note: "管理页".into(),
+        };
+        let list = b.add_service(input).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].address, "10.126.126.5:5000");
+        assert_eq!(list[0].instance_name, "home-lan");
+
+        let updated = b
+            .update_service(
+                &list[0].id,
+                AddServiceInput {
+                    name: "NAS".into(),
+                    kind: bin_config::ServiceKind::Http,
+                    instance_id: inst.id.clone(),
+                    host: "10.126.126.5".into(),
+                    port: 5001,
+                    username: String::new(),
+                    note: String::new(),
+                },
+            )
+            .unwrap();
+        assert_eq!(updated[0].port, 5001);
+        assert_eq!(b.remove_service(&updated[0].id).unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn acl_crud_and_public_cidr_rejected() {
+        let (b, base) = backend();
+        let rule = UpsertAclRuleInput {
+            name: "allow-nas".into(),
+            enabled: true,
+            action: bin_config::AclAction::Allow,
+            direction: bin_config::AclDirection::In,
+            protocol: bin_config::AclProtocol::Tcp,
+            local_port: Some(5000),
+            remote_cidr: "10.0.0.0/8".into(),
+            note: String::new(),
+        };
+        let list = b.upsert_acl_rule(None, rule.clone()).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].port_label, "tcp/5000");
+        assert!(b.preview_acl().unwrap().contains("BinTier ACL"));
+
+        let mut bad = rule.clone();
+        bad.name = "bad".into();
+        bad.remote_cidr = "0.0.0.0/0".into();
+        let err = b.upsert_acl_rule(None, bad).unwrap_err();
+        assert_eq!(err.code, code::BAD_INPUT);
+
+        let updated = b
+            .upsert_acl_rule(
+                Some(&list[0].id),
+                UpsertAclRuleInput {
+                    enabled: false,
+                    ..rule
+                },
+            )
+            .unwrap();
+        assert!(!updated[0].enabled);
+        assert_eq!(b.remove_acl_rule(&updated[0].id).unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn members_crud_and_invite() {
+        let (b, base) = backend();
+        let inst = b.create_instance(input("home-lan")).unwrap();
+        let input = UpsertMemberInput {
+            name: "小李".into(),
+            role: bin_config::MemberRole::Member,
+            instance_id: Some(inst.id.clone()),
+            note: String::new(),
+        };
+        let list = b.upsert_member(None, input).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].instance_name, "home-lan");
+
+        let invite = b
+            .invite_member(&list[0].id, &inst.id, true)
+            .unwrap();
+        assert!(invite.link.starts_with("bin://"));
+        assert!(invite.includes_secret);
+        assert!(invite.members[0].last_invited_at.is_some());
+
+        assert_eq!(b.remove_member(&list[0].id).unwrap().len(), 0);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
     fn create_rejects_empty_secret_with_e3002() {
         let (b, base) = backend();
         let mut inp = input("x");
