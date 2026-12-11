@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import java.util.Locale
 
@@ -598,6 +602,20 @@ fun ServersScreen(modifier: Modifier) {
     var adding by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
 
+    // 进页面就探测一轮，之后每 20 秒刷新；离开页面协程自动取消。
+    LaunchedEffect(Unit) {
+        while (true) {
+            val list = EtState.servers
+            if (list.isNotEmpty()) {
+                val result = withContext(Dispatchers.IO) {
+                    list.mapNotNull { s -> Probe.server(s.uri)?.let { s.uri to it } }.toMap()
+                }
+                EtState.serverStatus = result
+            }
+            delay(20000)
+        }
+    }
+
     PageScaffold(modifier, "服务器", "公共节点地址簿") {
         if (EtState.servers.isEmpty()) {
             CardSurface {
@@ -611,7 +629,12 @@ fun ServersScreen(modifier: Modifier) {
             }
         } else {
             EtState.servers.forEach { srv ->
-                CardSurface {
+                val status = EtState.serverStatus[srv.uri]
+                CardSurface(Modifier.clickable {
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("服务器地址", srv.uri))
+                    EtState.log("已复制 ${srv.uri}")
+                }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconBubble("S", Tints.purple)
                         Column(
@@ -624,6 +647,15 @@ fun ServersScreen(modifier: Modifier) {
                                 Text(srv.note, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             }
                         }
+                        Column(horizontalAlignment = Alignment.End) {
+                            val (color, label) = when {
+                                status == null -> Color(0xFFB0B6BE) to "—"
+                                status.first -> OkGreen to "${status.second} ms"
+                                else -> Color(0xFFB3261E) to "不可达"
+                            }
+                            Text(label, style = MaterialTheme.typography.bodySmall, color = color)
+                        }
+                        Spacer(Modifier.width(6.dp))
                         TextButton(onClick = {
                             AppStore.removeServer(ctx, srv.id)
                             EtState.servers = AppStore.servers(ctx)

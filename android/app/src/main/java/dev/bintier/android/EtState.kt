@@ -38,6 +38,8 @@ object EtState {
     /** 服务可达性：id -> 是否连通；没有条目表示还没探测。 */
     var serviceStatus by mutableStateOf<Map<String, Boolean>>(emptyMap())
     var servers by mutableStateOf<List<ServerItem>>(emptyList())
+    /** 地址簿探测结果：uri -> (是否可达, 延迟毫秒) */
+    var serverStatus by mutableStateOf<Map<String, Pair<Boolean, Int>>>(emptyMap())
     var members by mutableStateOf<List<MemberItem>>(emptyList())
     var showPerApp by mutableStateOf(false)
     var perAppMode by mutableStateOf("all")
