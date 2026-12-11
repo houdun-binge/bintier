@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 
-import { api, errorCode, errorText, openReleasesPage } from '../api';
+import {
+  api,
+  checkForUpdate,
+  errorCode,
+  errorText,
+  installUpdate,
+  openReleasesPage,
+  updaterEnabled,
+} from '../api';
 import type { DiagnosticsView, SettingsView as SettingsData, SystemView } from '../types';
 
 interface Props {
@@ -65,6 +73,39 @@ export function SettingsView({ system }: Props) {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [diag, setDiag] = useState<DiagnosticsView | null>(null);
   const [diagBusy, setDiagBusy] = useState(false);
+  const [updaterOn, setUpdaterOn] = useState(false);
+  const [updBusy, setUpdBusy] = useState(false);
+  const [upd, setUpd] = useState<{ version: string; notes: string } | null>(null);
+
+  useEffect(() => {
+    void updaterEnabled()
+      .then(setUpdaterOn)
+      .catch(() => setUpdaterOn(false));
+  }, []);
+
+  async function checkUpd() {
+    setUpdBusy(true);
+    try {
+      const found = await checkForUpdate();
+      setUpd(found ? { version: found.version, notes: found.notes } : { version: '', notes: '已是最新版本' });
+    } catch (e) {
+      setUpd({ version: '', notes: `检查失败：${errorText(e)}` });
+    } finally {
+      setUpdBusy(false);
+    }
+  }
+
+  async function applyUpd() {
+    setUpdBusy(true);
+    try {
+      await installUpdate();
+      setUpd({ version: '', notes: '更新已安装，重启 BinTier 后生效' });
+    } catch (e) {
+      setUpd({ version: '', notes: `安装失败：${errorText(e)}` });
+    } finally {
+      setUpdBusy(false);
+    }
+  }
   // 报障时最常缺的两条环境信息：WebView2 内核与 Windows NT 版本。
   const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
   const webview = ua.match(/Edg\/([\d.]+)/)?.[1] ?? '未知';
@@ -213,11 +254,22 @@ export function SettingsView({ system }: Props) {
             <span className="dim small">新版本在 GitHub Releases 发布，安装包与更新清单由 CI 生成。</span>
           </div>
           <div className="services-head-actions">
+            {updaterOn && (
+              <button className="small" disabled={updBusy} onClick={() => void checkUpd()}>
+                {updBusy ? '处理中…' : '检查更新'}
+              </button>
+            )}
+            {upd?.version && (
+              <button className="small primary" disabled={updBusy} onClick={() => void applyUpd()}>
+                安装 {upd.version}
+              </button>
+            )}
             <button className="small" onClick={() => void openReleasesPage()}>
               打开发布页
             </button>
           </div>
         </div>
+        {upd?.notes && <p className="dim small settings-diag-path">{upd.notes}</p>}
       </section>
 
       <section className="panel settings-section">

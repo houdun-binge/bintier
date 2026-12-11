@@ -78,7 +78,7 @@ fn main() {
 
     let pump_backend = Arc::clone(&backend);
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // 单实例插件必须最先注册：否则托盘/通知插件已经初始化过，
         // 重复启动的进程会在通知插件上先出事。
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -86,7 +86,12 @@ fn main() {
             tray::reveal(app);
         }))
         .plugin(tauri_plugin_notification::init())
-        .manage(AppState { backend })
+        .manage(AppState { backend });
+
+    #[cfg(feature = "updater")]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         .invoke_handler(tauri::generate_handler![
             commands::dispatch_cmd,
             commands::system_info,
@@ -122,6 +127,7 @@ fn main() {
             commands::open_diagnostics_dir,
             commands::open_logs_dir,
             commands::open_releases_page,
+            commands::updater_enabled,
             commands::get_instance,
             commands::preflight_instance,
             commands::instance_dir_path,

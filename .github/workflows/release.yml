@@ -33,10 +33,27 @@ jobs:
           npm ci
           npm run build
 
+      # 本地构建没有这个能力文件（不带 updater feature），只在 CI 生成。
+      - name: Enable updater capability
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path crates/bintier-desktop/capabilities | Out-Null
+          @'
+          {
+            "$schema": "../gen/schemas/desktop-schema.json",
+            "identifier": "default",
+            "description": "Core permissions plus updater",
+            "windows": ["main"],
+            "permissions": ["core:default", "updater:default"]
+          }
+          '@ | Set-Content crates/bintier-desktop/capabilities/default.json -Encoding utf8
+
       # 不含 kernel/：安装包首次启动需要联网下载内核，或改用便携包。
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: crates/bintier-desktop
           tagName: ${{ github.ref_name }}
@@ -46,4 +63,5 @@ jobs:
             需要离线内核时请使用同版本的便携包。
           releaseDraft: true
           prerelease: false
-          args: --bundles nsis,msi
+          includeUpdaterJson: true
+          args: --features updater --bundles nsis,msi
