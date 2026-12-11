@@ -1,36 +1,41 @@
 package dev.bintier.android
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 /**
  * 实例草稿：字段与桌面端「编辑实例」一一对应。
  *
  * 解析是容错的逐行读取：手机端只要求能读懂自己写出去的和桌面端导出的 TOML，
  * 不追求完整的 TOML 语法支持。
  */
-data class Draft(
-    var instanceName: String = "android",
-    var hostname: String = "android",
-    var networkName: String = "",
-    var secret: String = "",
-    var dhcp: Boolean = true,
-    var ipv4: String = "",
+class Draft {
+    var instanceName by mutableStateOf("android")
+    var hostname by mutableStateOf("android")
+    var networkName by mutableStateOf("")
+    var secret by mutableStateOf("")
+    var dhcp by mutableStateOf(true)
+    var ipv4 by mutableStateOf("")
     /** tun / proxy / relay */
-    var kind: String = "tun",
-    var socks5Port: Int = 1080,
-    var peers: List<String> = emptyList(),
-    var proxies: List<String> = emptyList(),
-    var tcpPort: Int? = null,
-    var udpPort: Int? = null,
-    var wgPort: Int = 0,
-    var ws: Boolean = false,
-    var flags: MutableMap<String, Boolean> = defaultFlags(),
-    var encryption: String = "aes-gcm",
-    var defaultProtocol: String = "tcp",
-    var mtu: Int = 1380,
-    var devName: String = "",
-    var whitelist: String = "*",
-    var secureMode: Boolean = false,
-    var privateKey: String = "",
-) {
+    var kind by mutableStateOf("tun")
+    var socks5Port by mutableStateOf(1080)
+    var peers by mutableStateOf<List<String>>(emptyList())
+    var proxies by mutableStateOf<List<String>>(emptyList())
+    var tcpPort by mutableStateOf<Int?>(null)
+    var udpPort by mutableStateOf<Int?>(null)
+    var wgPort by mutableStateOf(0)
+    var ws by mutableStateOf(false)
+    var flags = mutableStateMapOf<String, Boolean>().apply { putAll(defaultFlags()) }
+    var encryption by mutableStateOf("aes-gcm")
+    var defaultProtocol by mutableStateOf("tcp")
+    var mtu by mutableStateOf(1380)
+    var devName by mutableStateOf("")
+    var whitelist by mutableStateOf("*")
+    var secureMode by mutableStateOf(false)
+    var privateKey by mutableStateOf("")
+
     companion object {
         /** 内核默认值：与内核一致时不写进 TOML，保证 UI 与内核行为一致。 */
         fun defaultFlags(): MutableMap<String, Boolean> = linkedMapOf(
