@@ -252,12 +252,20 @@ fun NetworksScreen(
                             color = if (net.id == EtState.selectedId) OkGreen else TextSecondary,
                         )
                     }
-                    if (net.id == EtState.selectedId) {
-                        TextButton(onClick = onShare) { Text("分享", color = Accent) }
-                    }
-                    TextButton(onClick = { onRemove(net.id) }) {
-                        Text("移除", color = TextSecondary)
-                    }
+                    Text("›", fontSize = 20.sp, color = TextSecondary)
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = {
+                        EtState.editId = net.id
+                        EtState.showEdit = true
+                    }) { Text("编辑", color = Accent, fontSize = 13.sp) }
+                    TextButton(onClick = onShare) { Text("分享", color = Accent, fontSize = 13.sp) }
+                    TextButton(onClick = { onRemove(net.id) }) { Text("移除", color = TextSecondary, fontSize = 13.sp) }
                 }
             }
             Spacer(Modifier.height(10.dp))
