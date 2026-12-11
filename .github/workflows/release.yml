@@ -57,6 +57,24 @@ jobs:
 
       - name: Create draft release and upload
         shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart('v')
+          $dir = "crates/bintier-desktop/target/release/bundle"
+          $setup = Get-ChildItem $dir -Recurse -File -Filter "*setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "setup.exe not found" }
+          $sig = (Get-Content "$($setup.FullName).sig" -Raw).Trim()
+          $url = "https://github.com/houdun-binge/bintier/releases/download/$tag/$($setup.Name)"
+          $manifest = @{
+            version = $ver
+            notes = "BinTier $tag"
+            pub_date = (Get-Date).ToUniversalTime().ToString("o")
+            platforms = @{ "windows-x86_64" = @{ signature = $sig; url = $url } }
+          }
+          $manifest | ConvertTo-Json -Depth 6 | Set-Content "$dir/latest.json" -Encoding utf8
+
+      - name: Create draft release and upload
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
