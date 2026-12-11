@@ -22,7 +22,8 @@ const KIND_LABEL: Record<InstanceView['kind'], string> = {
  * 因此这里只维护一个 `includeSecret` 开关，切换即重新向后端要一条链接。
  */
 export function ShareDialog({ instance, onClose }: Props) {
-  const [includeSecret, setIncludeSecret] = useState(false);
+  // 默认带上密钥：多数场景就是发给信任的人直接入网，少一步「再问你要密钥」。
+  const [includeSecret, setIncludeSecret] = useState(true);
   const [link, setLink] = useState<ShareLinkView | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
