@@ -49,6 +49,9 @@ object EtState {
     var showNewNetwork by mutableStateOf(false)
     var showEdit by mutableStateOf(false)
     var editId: String? = null
+    var showShareQr by mutableStateOf(false)
+    var shareLink by mutableStateOf("")
+    var shareNetwork by mutableStateOf("")
 
     fun pushRate(rx: Long, tx: Long) {
         rxHistory.add(rx)

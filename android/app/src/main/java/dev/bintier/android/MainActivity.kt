@@ -70,7 +70,9 @@ class MainActivity : ComponentActivity() {
                     Scaffold(
                         containerColor = MaterialTheme.colorScheme.background,
                         bottomBar = {
-                            if (!EtState.showPerApp && !EtState.showDetail && !EtState.showNewNetwork && !EtState.showEdit) BottomBar()
+                            if (!EtState.showPerApp && !EtState.showDetail && !EtState.showNewNetwork &&
+                                !EtState.showEdit && !EtState.showShareQr
+                            ) BottomBar()
                         },
                     ) { padding ->
                         if (EtState.showDetail) {
@@ -91,6 +93,8 @@ class MainActivity : ComponentActivity() {
                                     EtState.log("已保存 ${Invite.networkNameOf(edited)}")
                                 }
                             }
+                        } else if (EtState.showShareQr) {
+                            ShareQrScreen(androidx.compose.ui.Modifier.padding(padding))
                         } else {
                             Shell(
                                 modifier = androidx.compose.ui.Modifier.padding(padding),
@@ -129,6 +133,13 @@ class MainActivity : ComponentActivity() {
             "edit" -> {
                 EtState.editId = EtState.networks.firstOrNull()?.id
                 EtState.showEdit = EtState.editId != null
+            }
+            "qr" -> {
+                EtState.networks.firstOrNull()?.let {
+                    EtState.shareLink = Invite.toLink(it.toml).orEmpty()
+                    EtState.shareNetwork = it.name
+                    EtState.showShareQr = true
+                }
             }
         }
     }
@@ -191,9 +202,9 @@ class MainActivity : ComponentActivity() {
             EtState.log("这条配置无法生成邀请链接")
             return
         }
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("BinTier 邀请", link))
-        EtState.log("邀请链接已复制，发给对方即可加入")
+        EtState.shareLink = link
+        EtState.shareNetwork = net.name
+        EtState.showShareQr = true
     }
 
     private fun openUrl(url: String) {
