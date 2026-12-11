@@ -57,7 +57,8 @@ foreach ($x in $procs) {
     $secs = [math]::Round($x.Watch.Elapsed.TotalSeconds, 2)
     # Start-Process 偶尔拿不到 ExitCode（.cmd 包装层），用 git 的输出兜底判断。
     $textOk = ($body -match '->\s+master|Everything up-to-date') -and ($body -notmatch 'fatal:|error:|rejected')
-    $ok = if ($null -ne $code) { $code -eq 0 } else { $textOk }
+    $hasCode = ($null -ne $code) -and ("$code".Trim() -ne '')
+    $ok = if ($hasCode) { [int]$code -eq 0 } else { $textOk }
     if ($ok) {
         Write-Host "[$($x.Name)] OK ($secs s)" -ForegroundColor Green
     } else {
