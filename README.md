@@ -187,8 +187,15 @@ cd ui && npx tsc --noEmit
 - `docs/OpenWrt-指引.md` —— 路由器侧 EasyTier 接入与排查
 - `docs/兼容性.md` —— 支持矩阵与发版前人工验证清单
 - `docs/威胁模型.md` —— 资产、信任边界、威胁与已知缺口
+- `docs/代码签名.md` —— 签名方案对比、SignPath 申请材料与流水线接法
 - `SECURITY.md` / `PRIVACY.md` / `SUPPORT.md` —— 安全报告、隐私说明、报障流程
 - `EULA.md` —— 最终用户许可协议模板（发布前需法务复核）
+
+## Code signing policy
+
+发布产物的签名策略见 [CODE_SIGNING_POLICY.md](./CODE_SIGNING_POLICY.md)
+（按 SignPath Foundation 要求：签名由 SignPath.io 提供、证书由 SignPath Foundation
+签发，附团队角色与隐私说明）。当前 `v1.1.0` 安装包尚未签名。
 
 ## 许可
 
