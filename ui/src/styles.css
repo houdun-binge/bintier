@@ -6,8 +6,11 @@
  * 3. 颜色只承担语义（运行 / 直连 / 中转 / 故障），不做装饰；
  * 4. 字体 Segoe UI Variable，卡片 8px 圆角、控件 4px，主色 Windows 蓝。 */
 
-:root {
-  color-scheme: light dark;
+/* 主题：默认跟系统；根元素带 data-theme="light"/"dark" 时强制其中一种。
+ * 变量只在这一处定义两套，其他规则全部只引用 var()——不要在别处写死颜色。 */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
 
   /* 表面：页面 → 卡片 → 次级卡片 */
   --bg: #f3f3f3;
@@ -56,8 +59,48 @@
   accent-color: var(--accent);
 }
 
+/* 深色变量的两条来路：根元素被显式标成 dark，或者没标主题时跟随系统深色。
+ * 两份声明必须逐字一致，改配色时两边一起改。 */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #202020;
+  --panel: #272727;
+  --panel-2: #2c2c2c;
+  --layer: #242424;
+  --line: #3b3b3b;
+  --line-strong: #4a4a4a;
+  --grid: #333333;
+
+  --text: #f2f2f2;
+  --text-dim: #a9a9a9;
+
+  --accent: #4cc2ff;
+  --accent-hover: #63cbff;
+  --accent-soft: #14313f;
+  --on-accent: #06202e;
+
+  --p2p: #6ccb5f;
+  --relay: #f0c53b;
+  --danger: #ff99a4;
+
+  --accent-tx: #4cc2ff;
+  --accent-rx: #6ccb5f;
+  --accent-tx-fill: rgba(76, 194, 255, 0.16);
+  --accent-rx-fill: rgba(108, 203, 95, 0.16);
+
+  --wash: rgba(255, 255, 255, 0.045);
+  --wash-strong: rgba(255, 255, 255, 0.08);
+  --scrim: rgba(0, 0, 0, 0.5);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-flyout: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
     --bg: #202020;
     --panel: #272727;
     --panel-2: #2c2c2c;
@@ -1336,9 +1379,44 @@ button.power {
   justify-content: center;
 }
 
-button.power:hover:not(:disabled) {
+.power:hover:not(:disabled) {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+/* 设置页外观：三选一按内容宽度排，不要像筛选条那样平分整行。 */
+/* 设置页外观：三选一按内容宽度排，不要像筛选条那样平分整行。 */
+.theme-seg {
+  flex: 0 0 auto;
+}
+
+.theme-seg button {
+  flex: 0 0 auto;
+  padding: 5px 14px;
+  white-space: nowrap;
+}
+
+/* 主题切换按钮：和电源按钮同尺寸，但它是开关不是退出，悬停不能变红。 */
+button.theme-toggle {
+  padding: 5px 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+}
+
+button.theme-toggle > svg {
+  width: 16px;
+  height: 16px;
+}
+
+button.theme-toggle:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--wash);
+}
+
+button.theme-toggle:active:not(:disabled) {
+  background: var(--wash-strong);
 }
 
 .empty {

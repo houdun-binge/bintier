@@ -10,12 +10,16 @@ import {
   updaterEnabled,
 } from '../api';
 import type { DiagnosticsView, SettingsView as SettingsData, SystemView } from '../types';
+import type { ThemePref } from '../theme';
 
 interface Props {
   /** 系统视图：密钥保护状态与提权状态在设置页只读展示。 */
   system: SystemView | null;
   /** 启动时已经查到的新版本：进页面就先显示卡片，省掉再点一次「检查更新」。 */
   knownUpdate?: { version: string; notes: string; at: string } | null;
+  /** 主题偏好由 App 持有，这里只负责显示与改值（顶栏按钮与设置页必须同步）。 */
+  themePref: ThemePref;
+  onThemeChange: (p: ThemePref) => void;
 }
 
 /** 一次检查更新的结果。`latest` 也要给时间戳：否则用户分不清是刚查的还是上次的残留。 */
@@ -79,7 +83,7 @@ function Toggle({
  * 避免两个窗口同时改设置时互相覆盖。开机自启写注册表失败时（B1007），
  * 界面保留保存前的值，不做出「已经开了」的假象。
  */
-export function SettingsView({ system, knownUpdate }: Props) {
+export function SettingsView({ system, knownUpdate, themePref, onThemeChange }: Props) {
   const [saved, setSaved] = useState<SettingsData | null>(null);
   const [draft, setDraft] = useState<SettingsData | null>(null);
   const [busy, setBusy] = useState(false);
@@ -220,6 +224,37 @@ export function SettingsView({ system, knownUpdate }: Props) {
           {msg.text}
         </div>
       )}
+
+      <section className="panel settings-section">
+        <h2>外观</h2>
+        <div className="setting-row">
+          <div className="setting-text">
+            <span className="setting-title">明暗主题</span>
+            <span className="dim small">
+              只影响本机界面，不改动内核与网络行为。跟随系统时会随 Windows 的深色模式自动切换。
+            </span>
+          </div>
+          <div className="seg theme-seg" role="group" aria-label="明暗主题">
+            {(
+              [
+                ['system', '跟随系统'],
+                ['light', '浅色'],
+                ['dark', '深色'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={themePref === key}
+                className={themePref === key ? 'is-on is-primary' : ''}
+                onClick={() => onThemeChange(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
 
       <section className="panel settings-section">
         <h2>启动与恢复</h2>
