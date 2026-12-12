@@ -3,5 +3,9 @@
   "identifier": "default",
   "description": "Core permissions plus updater",
   "windows": ["main"],
-  "permissions": ["core:default", "updater:default"]
+  "permissions": [
+    "core:default",
+    "updater:default",
+    "core:window:allow-set-theme"
+  ]
 }

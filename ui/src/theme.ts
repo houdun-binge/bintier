@@ -33,6 +33,17 @@ function applyPref(pref: ThemePref): void {
   const root = document.documentElement;
   if (pref === 'system') root.removeAttribute('data-theme');
   else root.setAttribute('data-theme', pref);
+
+  // 原生窗口的标题栏和边框由系统绘制，不会跟着 CSS 变。告诉 Tauri 一声：
+  // system 对应 null（交还给系统），否则强制成对应的 Theme。
+  // 浏览器里跑 mock 时没有 Tauri 窗口，动态导入会失败，忽略即可。
+  void import('@tauri-apps/api/window')
+    .then(({ getCurrentWindow }) =>
+      getCurrentWindow().setTheme(pref === 'system' ? null : pref),
+    )
+    .catch(() => {
+      // 非 Tauri 环境或权限缺失：标题栏留系统默认色，界面本身不受影响。
+    });
 }
 
 export interface ThemeController {
@@ -46,7 +57,7 @@ export interface ThemeController {
 /**
  * 主题控制器。
  *
- * 首屏之前由 index.html 里的内联脚本先写一次 data-theme，避免深色用户
+ * 首屏之前由 public/theme-init.js 先写一次 data-theme，避免深色用户
  * 先看到一帧白底；这里的 effect 只是把 React 状态和 DOM 对齐，不会闪。
  */
 export function useTheme(): ThemeController {
