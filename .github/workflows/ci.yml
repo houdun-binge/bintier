@@ -35,11 +35,9 @@ jobs:
 
   desktop:
     name: Desktop shell (MSVC)
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2019, windows-2022]
-    runs-on: ${{ matrix.os }}
+    # windows-2019 已被 GitHub 从托管 runner 列表移除，指向它的 job 会永远
+    # 停在 queued，把整个 run 卡成未完成状态（连带 CI 状态一直不更新）。
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v5
 
