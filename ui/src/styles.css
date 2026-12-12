@@ -353,7 +353,6 @@ button.badge {
 button.badge:hover {
   background: var(--wash);
 }
-
 /* -- 在线节点分段 --------------------------------------------------------- */
 
 .peer-panel {
@@ -1683,17 +1682,23 @@ button.danger:hover:not(:disabled) {
   background: var(--bg);
 }
 
-/* 内容按 Fluent 的舒适行宽收边：窗口再宽也不把一行文字拉到 1600px。
- * 收边之后必须居中，否则整页会贴着左侧导航、右边空出一大片。 */
-.dash > *,
-.settings-page,
-.services-page,
-.acl-page,
-.members-page {
-  max-width: 1180px;
+/* 内容宽度约束统一放在容器上：每个页面自己定上限（设置页窄、服务页宽），
+ * 但都靠 margin auto 在内容区里居中。不要逐个子元素设 max-width——
+ * 子元素各自居中会在左右内边距不对称时错开。 */
+.dash {
+  max-width: 1440px;
+  width: 100%;
   margin-left: auto;
   margin-right: auto;
-  width: 100%;
+}
+
+/* 滚动区内的固定条：窗口变矮时只能让滚动区先吃掉高度，
+ * 统计条/告警/标题栏不许被压扁。.kpi-strip 自带 overflow:hidden，
+ * 默认自动最小高度会退化成 0，所以必须显式 flex-shrink: 0。 */
+.dash-scroll > .kpi-strip,
+.dash-scroll > .alerts,
+.dash-scroll > .dash-head {
+  flex: 0 0 auto;
 }
 
 .dash-scroll {
@@ -2825,6 +2830,8 @@ button.primary:hover:not(:disabled) {
   gap: 14px;
   max-width: 940px;
   width: 100%;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .settings-head {
@@ -3265,6 +3272,8 @@ input.switch:focus-visible {
   gap: 14px;
   max-width: 1120px;
   width: 100%;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .services-head-actions {
@@ -3420,6 +3429,8 @@ input.switch:focus-visible {
   gap: 14px;
   max-width: 1120px;
   width: 100%;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .acl-scope {
@@ -3559,6 +3570,8 @@ input.switch:focus-visible {
   gap: 14px;
   max-width: 1120px;
   width: 100%;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .member-policy {
@@ -3932,7 +3945,6 @@ button.upd-cta:disabled {
   background: color-mix(in srgb, var(--danger) 10%, transparent);
   border-color: color-mix(in srgb, var(--danger) 28%, transparent);
 }
-
 /* -- 侧栏统计卡（详情页左列顶部）----------------------------------------- */
 
 .stat-row {
@@ -3998,9 +4010,26 @@ button.upd-cta:disabled {
 
 /* -- Fluent 细节修正 ------------------------------------------------------ */
 
-/* 内容区顶栏和页面内容共用左侧 24px 基线，滚动区不再重复加内边距。 */
+/* 内容区顶栏的宽度跟随当前页面：设置页 940、服务/安全/成员 1120、
+ * 总览与内核 1440、详情页铺满。顶栏左右边缘必须和页面内容对齐，
+ * 否则宽窗口下标题与「新建实例」会飘在内容块之外。
+ * 用 border-box：content-box 会把 24px 内边距额外加在上限之外。 */
 .topbar {
   padding: 0 24px;
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.appmain[data-view='settings'] > .topbar {
+  max-width: 940px;
+}
+
+.appmain[data-view='services'] > .topbar,
+.appmain[data-view='acl'] > .topbar,
+.appmain[data-view='members'] > .topbar {
+  max-width: 1120px;
 }
 
 /* 详情页三栏：主列与右列之间是发丝线，不是一整条 1px 深沟。 */
@@ -4051,7 +4080,14 @@ button.upd-cta:disabled {
 }
 
 /* 总览：实例区在宽窗口下不该只剩一条细带。
- * 状态带与实例网格同宽，网络轨道固定 172px 之后剩余空间交给卡片列。 */
+ *
+ * 这里不能用 `align-items: flex-start` 收侧栏——它会让 .dash-scroll 也失去
+ * stretch，退化成按内容高度撑开，于是整块比窗口高、卡片底部被窗口裁掉。
+ * 侧栏要的「不拉伸」改成靠自己 `align-self`，滚动区保持拉伸到父高度。 */
 .dash-cols {
-  align-items: flex-start;
+  align-items: stretch;
+}
+
+.dash-cols > .net-rail {
+  align-self: flex-start;
 }
