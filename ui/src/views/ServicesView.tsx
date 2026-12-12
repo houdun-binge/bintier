@@ -233,7 +233,6 @@ export function ServicesView({ instances }: Props) {
     <main className="services-page">
       <header className="settings-head">
         <div>
-          <h1>服务</h1>
           <p className="dim">
             进虚拟网之后能访问的网页、桌面和终端。这里只存书签，不改内核配置。
           </p>
@@ -307,7 +306,7 @@ export function ServicesView({ instances }: Props) {
                 <div className="svc-actions">
                   {s.kind !== 'custom' && (
                     <button
-                      className="small primary"
+                      className="small"
                       disabled={busyId === s.id || missing || !s.instance_running}
                       onClick={() => void open(s)}
                       title={

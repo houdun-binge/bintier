@@ -168,7 +168,6 @@ export function MembersView({ instances, onImportInvite }: Props) {
     <main className="members-page">
       <header className="settings-head">
         <div>
-          <h1>成员</h1>
           <p className="dim">
             记录这台网络里有谁、什么角色；邀请走 <span className="mono">bin://</span> 链接。
           </p>
@@ -218,7 +217,7 @@ export function MembersView({ instances, onImportInvite }: Props) {
               {m.note && <p className="member-note dim small">{m.note}</p>}
               <div className="member-actions">
                 <button
-                  className="small primary"
+                  className="small"
                   onClick={() => openInvite(m)}
                   disabled={invitable.length === 0}
                   title={invitable.length === 0 ? '先建一个带密钥的实例' : '生成邀请链接'}

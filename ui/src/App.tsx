@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactElement } from 'react';
 
 import { api, asIpcError, checkForUpdate, errorCode, errorText, getBridge, updaterEnabled } from './api';
 import { InstanceList } from './components/InstanceList';
@@ -34,6 +35,72 @@ import type {
 } from './types';
 
 const CAPACITY = 300;
+
+/** 左侧导航图标：Fluent 线性图标，1.5px 描边，随 currentColor 着色。 */
+const NAV_ICONS: Record<string, ReactElement> = {
+  dashboard: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+      <rect x="2.75" y="2.75" width="6" height="6" rx="1.4" />
+      <rect x="11.25" y="2.75" width="6" height="6" rx="1.4" />
+      <rect x="2.75" y="11.25" width="6" height="6" rx="1.4" />
+      <rect x="11.25" y="11.25" width="6" height="6" rx="1.4" />
+    </svg>
+  ),
+  detail: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 3.5h12v13H4z" />
+      <path d="M7 7h6M7 10h6M7 13h3.5" />
+    </svg>
+  ),
+  kernels: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 2.6l6.4 3.7v7.4L10 17.4 3.6 13.7V6.3z" />
+      <path d="M3.6 6.3L10 10l6.4-3.7M10 10v7.4" />
+    </svg>
+  ),
+  services: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="10" cy="10" r="7.2" />
+      <path d="M2.9 10h14.2M10 2.8c2.1 2 3.2 4.5 3.2 7.2S12.1 15.2 10 17.2C7.9 15.2 6.8 12.7 6.8 10S7.9 4.8 10 2.8z" />
+    </svg>
+  ),
+  acl: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 2.6l6.2 2.5v5c0 3.6-2.5 6.5-6.2 7.5-3.7-1-6.2-3.9-6.2-7.5v-5z" />
+      <path d="M7.4 9.9l1.9 1.9 3.4-3.6" />
+    </svg>
+  ),
+  members: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="7.6" cy="7" r="3.1" />
+      <path d="M2.4 16.4c0-2.9 2.3-4.6 5.2-4.6s5.2 1.7 5.2 4.6" />
+      <path d="M13.6 4.5a3 3 0 010 5.4M14.8 12.2c1.8.5 3 1.9 3 4.2" />
+    </svg>
+  ),
+  servers: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2.9" y="3.4" width="14.2" height="5.2" rx="1.5" />
+      <rect x="2.9" y="11.4" width="14.2" height="5.2" rx="1.5" />
+      <path d="M5.9 6h.01M5.9 14h.01" />
+    </svg>
+  ),
+  settings: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="10" cy="10" r="2.6" />
+      <path d="M10 2.6v1.8M10 15.6v1.8M3.8 3.8l1.3 1.3M14.9 14.9l1.3 1.3M2.6 10h1.8M15.6 10h1.8M3.8 16.2l1.3-1.3M14.9 5.1l1.3-1.3" />
+    </svg>
+  ),
+};
+
+const PAGE_TITLES: Record<string, string> = {
+  dashboard: '总览',
+  detail: '实例详情',
+  kernels: '内核中心',
+  services: '服务',
+  acl: '安全',
+  members: '成员',
+  settings: '设置',
+};
 
 interface Banner {
   /** `update`：发现新版本，横幅用高对比底色，是唯一会主动抢视线的一种。 */
@@ -632,8 +699,8 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
+      <nav className="appnav" aria-label="主导航">
+        <div className="appnav-head">
           <img className="logo" src={appIcon} alt="" aria-hidden draggable={false} />
           <div>
             <div className="brand-name">BinTier</div>
@@ -641,6 +708,78 @@ export default function App() {
           </div>
         </div>
 
+        <button
+          className={`nav-item${view === 'dashboard' ? ' is-on' : ''}`}
+          onClick={() => setView('dashboard')}
+          title="总览：所有实例的聚合状态"
+        >
+          {NAV_ICONS.dashboard}
+          总览
+        </button>
+        <button
+          className={`nav-item${view === 'detail' ? ' is-on' : ''}`}
+          onClick={() => setView('detail')}
+          disabled={!selected}
+          title={selected ? `查看 ${selected.name}` : '先选择一个实例'}
+        >
+          {NAV_ICONS.detail}
+          实例详情
+        </button>
+        <button
+          className={`nav-item${view === 'kernels' ? ' is-on' : ''}`}
+          onClick={() => setView('kernels')}
+          title="内核中心：多版本安装、默认内核与卸载"
+        >
+          {NAV_ICONS.kernels}
+          内核中心
+        </button>
+        <button
+          className={`nav-item${view === 'services' ? ' is-on' : ''}`}
+          onClick={() => setView('services')}
+          title="服务：进网后可访问的网页、远程桌面与 SSH"
+        >
+          {NAV_ICONS.services}
+          服务
+        </button>
+        <button
+          className={`nav-item${view === 'acl' ? ' is-on' : ''}`}
+          onClick={() => setView('acl')}
+          title="安全：用本机 Windows 防火墙限制谁能访问这台电脑"
+        >
+          {NAV_ICONS.acl}
+          安全
+        </button>
+        <button
+          className={`nav-item${view === 'members' ? ' is-on' : ''}`}
+          onClick={() => setView('members')}
+          title="成员：本地成员簿、角色与邀请链接"
+        >
+          {NAV_ICONS.members}
+          成员
+        </button>
+
+        <div className="nav-sep" />
+
+        <button className="nav-item" onClick={() => setServerOpen(true)} title="维护常用的对端地址，实例创建/编辑时直接选用">
+          {NAV_ICONS.servers}
+          服务器
+        </button>
+
+        <div className="nav-grow" />
+
+        <button
+          className={`nav-item${view === 'settings' ? ' is-on' : ''}`}
+          onClick={() => setView('settings')}
+          title="设置：开机自启、启动恢复、日志保留与环境信息"
+        >
+          {NAV_ICONS.settings}
+          设置
+        </button>
+      </nav>
+
+      <div className="appmain">
+      <header className="topbar">
+        <h1 className="topbar-title">{PAGE_TITLES[view]}</h1>
         <div className="topbar-right">
           {demo && <span className="badge badge-demo">DEMO 数据</span>}
           <button
@@ -657,81 +796,28 @@ export default function App() {
             {runningCount}/{instances.length} 运行
             {alertCount > 0 && <em className="lamp-alert">· {alertCount} 异常</em>}
           </button>
-          <div className="seg seg-view">
-            <button
-              className={view === 'dashboard' ? 'is-on' : ''}
-              onClick={() => setView('dashboard')}
-              title="总览：所有实例的聚合状态"
-            >
-              总览
-            </button>
-            <button
-              className={view === 'detail' ? 'is-on' : ''}
-              onClick={() => setView('detail')}
-              disabled={!selected}
-              title={selected ? `查看 ${selected.name}` : '先选择一个实例'}
-            >
-              详情
-            </button>
-            <button
-              className={view === 'kernels' ? 'is-on' : ''}
-              onClick={() => setView('kernels')}
-              title="内核中心：多版本安装、默认内核与卸载"
-            >
-              内核
-            </button>
-            <button
-              className={view === 'services' ? 'is-on' : ''}
-              onClick={() => setView('services')}
-              title="服务：进网后可访问的网页、远程桌面与 SSH"
-            >
-              服务
-            </button>
-            <button
-              className={view === 'acl' ? 'is-on' : ''}
-              onClick={() => setView('acl')}
-              title="安全：用本机 Windows 防火墙限制谁能访问这台电脑"
-            >
-              安全
-            </button>
-            <button
-              className={view === 'members' ? 'is-on' : ''}
-              onClick={() => setView('members')}
-              title="成员：本地成员簿、角色与邀请链接"
-            >
-              成员
-            </button>
-            <button
-              className={view === 'settings' ? 'is-on' : ''}
-              onClick={() => setView('settings')}
-              title="设置：开机自启、启动恢复、日志保留与环境信息"
-            >
-              设置
-            </button>
-          </div>
-          <button className="ghost" onClick={() => setServerOpen(true)} title="维护常用的对端地址，实例创建/编辑时直接选用">
-            服务器
-          </button>
           {/* 退出兜底：托盘菜单在 Windows 折叠区里可能弹不出来，不能把退出只挂在托盘上 */}
           <button
-            className="ghost power"
-              title="退出 BinTier（正在运行的实例会被逐一优雅停止，然后退出程序）"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    '退出 BinTier？\n\n正在运行的实例会被逐一停止（内核正常收尾），然后退出程序。\n也可选择只最小化到托盘：点窗口右上角 X 即可。',
-                  )
-                ) {
-                  void api.quitApp();
-                }
-              }}
+            className="power"
+            title="退出 BinTier（正在运行的实例会被逐一优雅停止，然后退出程序）"
+            onClick={() => {
+              if (
+                window.confirm(
+                  '退出 BinTier？\n\n正在运行的实例会被逐一停止（内核正常收尾），然后退出程序。\n也可选择只最小化到托盘：点窗口右上角 X 即可。',
+                )
+              ) {
+                void api.quitApp();
+              }
+            }}
           >
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
               <path d="M8 1.8v6.4" />
               <path d="M4.1 4.3a5.6 5.6 0 1 0 7.8 0" />
             </svg>
           </button>
-          <button onClick={() => setEditTarget('new')}>新建实例</button>
+          <button className="primary" onClick={() => setEditTarget('new')}>
+            新建实例
+          </button>
         </div>
       </header>
 
@@ -919,6 +1005,7 @@ export default function App() {
           />
         </div>
       )}
+      </div>
 
       {editTarget && (
         <InstanceDialog
