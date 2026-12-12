@@ -435,7 +435,26 @@ fn curl_base() -> Command {
     // 注意：这里**不**带 `-s`——`-s` 会连进度模板一起关掉。静默需求（catalog
     // 抓取）在 http_get 里单独加。`-S` 保证出错信息照常输出。
     // GitHub API 没有 User-Agent 会 403。
-    cmd.args(["-S", "-L", "--fail", "--retry", "2", "--retry-delay", "1"]);
+    // 超时与速度闸：连不上 20s 就断、整次传输 10 分钟封顶、连续 30s 低于
+    // 1KB/s 视为死链 —— 没有这几条时卡在一个半死的连接上会永久挂住，
+    // 界面上的表现就是「点下载没反应」。
+    cmd.args([
+        "-S",
+        "-L",
+        "--fail",
+        "--retry",
+        "2",
+        "--retry-delay",
+        "1",
+        "--connect-timeout",
+        "20",
+        "--max-time",
+        "600",
+        "--speed-limit",
+        "1024",
+        "--speed-time",
+        "30",
+    ]);
     cmd.args(["-H", "User-Agent: BinTier/1.0"]);
     cmd.args(["-H", "Accept: application/vnd.github+json"]);
     // 可选 token：设置 GITHUB_TOKEN 后限流从 60/时 提到 5000/时。
@@ -494,32 +513,52 @@ fn http_download(
         std::fs::create_dir_all(parent).map_err(|e| KernelError::io(parent, e))?;
     }
 
-    let mut cmd = curl_base();
-    cmd.arg("-#").arg("-o").arg(dest).arg(url);
-    hide_window(&mut cmd);
+    // 第一次按系统 DNS 走；失败（典型是被污染到假 IP，TCP 连上了但永远没数据）
+    // 时再试一次 IPv4 优先 —— 国内不少网络里 github.com 的 A 记录会解析到
+    // 一个黑洞地址，而 releases 资产实际可用的 CDN 只走 IPv4。
+    let attempts: [&[&str]; 2] = [&[], &["-4"]];
+    let mut last: Option<String> = None;
 
-    let (status, stderr_text) =
-        run_curl_with_progress(&mut cmd, total, progress).map_err(|e| KernelError::Download {
-            stage: "download",
-            reason: format!("curl.exe 启动失败: {e}"),
-        })?;
-    if !status.success() {
-        return Err(KernelError::Download {
-            stage: "download",
-            reason: format!(
-                "curl 退出码 {}：{}",
-                status.code().unwrap_or(-1),
-                stderr_text.trim()
-            ),
-        });
+    for (i, extra) in attempts.iter().enumerate() {
+        if i > 0 {
+            progress(KernelProgress {
+                stage: "重试下载…".into(),
+                downloaded: 0,
+                total,
+                percent: 0.0,
+            });
+        }
+        let mut cmd = curl_base();
+        cmd.arg("-#");
+        for a in *extra {
+            cmd.arg(a);
+        }
+        cmd.arg("-o").arg(dest).arg(url);
+        hide_window(&mut cmd);
+
+        let (status, stderr_text) =
+            run_curl_with_progress(&mut cmd, total, progress).map_err(|e| {
+                KernelError::Download {
+                    stage: "download",
+                    reason: format!("curl.exe 启动失败: {e}"),
+                }
+            })?;
+        if status.success() && dest.is_file() {
+            return Ok(());
+        }
+        last = Some(format!(
+            "curl 退出码 {}：{}",
+            status.code().unwrap_or(-1),
+            stderr_text.trim()
+        ));
+        // 半截文件必须清掉，否则第二轮会拿旧字节续写出一个坏 zip。
+        let _ = std::fs::remove_file(dest);
     }
-    if !dest.is_file() {
-        return Err(KernelError::Download {
-            stage: "download",
-            reason: format!("下载文件未落地：{}", dest.display()),
-        });
-    }
-    Ok(())
+
+    Err(KernelError::Download {
+        stage: "download",
+        reason: last.unwrap_or_else(|| "curl 多次尝试均失败".to_string()),
+    })
 }
 
 /// 跑 curl，边读 stderr 边解析 `-#` 进度条的百分比。返回退出码和错误信息。
