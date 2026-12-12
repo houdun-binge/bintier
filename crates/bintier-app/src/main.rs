@@ -165,15 +165,21 @@ fn run(cli: Cli, paths: BinPaths) -> Result<(), String> {
                 }
                 Ok(())
             }
-            IpcCmd::Call { name, args } => match bin_ipc::dispatch_str(&backend, name, args) {
-                Ok(value) => print_json(&value),
-                Err(e) => {
-                    if json {
-                        print_json(&e)?;
+            IpcCmd::Call { name, args } => {
+                // PowerShell 会把 JSON 里的双引号剥掉，`'{"k":"v"}'` 到不了这里。
+                // 允许 `@path` 形式从文件读参数（临时文件写 JSON，最稳）；
+                // 也顺便容忍单引号包裹的 JSON。
+                let args = read_args(&args);
+                match bin_ipc::dispatch_str(&backend, name, &args) {
+                    Ok(value) => print_json(&value),
+                    Err(e) => {
+                        if json {
+                            print_json(&e)?;
+                        }
+                        Err(e.to_string())
                     }
-                    Err(e.to_string())
                 }
-            },
+            }
         };
     }
 
@@ -421,6 +427,22 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<(), String> {
     let s = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     println!("{s}");
     Ok(())
+}
+
+/// 把 `--args` 归一化：`@file` 读文件，外层成对单引号剥掉。
+///
+/// PowerShell 5.1 给原生程序传参时会吞掉参数内部的双引号，`'{"k":"v"}'`
+/// 到进程里变成 `{k:v}`，JSON 解析必失败。为此允许把参数写进文件再用
+/// `@path` 传入 —— 这是唯一在 PowerShell / cmd / git-bash 下都稳的写法。
+fn read_args(raw: &str) -> String {
+    let t = raw.trim();
+    if let Some(path) = t.strip_prefix('@') {
+        return std::fs::read_to_string(path.trim()).unwrap_or_else(|_| raw.to_string());
+    }
+    if t.len() >= 2 && t.starts_with('\'') && t.ends_with('\'') {
+        return t[1..t.len() - 1].to_string();
+    }
+    raw.to_string()
 }
 
 /// 在前台运行实例并以 1Hz 输出事件流。

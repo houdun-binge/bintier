@@ -417,16 +417,28 @@ pub fn list_remote_kernels(state: State<'_, AppState>) -> Result<Vec<RemoteKerne
 /// 内核下载进度事件：阶段 + 字节数。前端内核中心订阅后画进度条。
 pub const KERNEL_PROGRESS_EVENT: &str = "bintier://kernel-progress";
 
+/// 下载并安装内核。
+///
+/// **必须是 `async`**：Tauri 2 里同步命令在主线程执行，32MB 下载会把窗口
+/// 和消息循环一起冻结（用户看到的就是「点下载卡住」）。异步命令由 Tauri
+/// 丢到线程池，UI 保持响应，进度靠 `bintier://kernel-progress` 事件推送。
 #[tauri::command]
-pub fn download_kernel(
+pub async fn download_kernel(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     input: DownloadKernelInput,
 ) -> Result<KernelView, IpcError> {
-    let sink = move |p: KernelProgress| {
-        let _ = app.emit(KERNEL_PROGRESS_EVENT, &p);
-    };
-    state.backend.download_kernel(input, Some(&sink))
+    let backend = std::sync::Arc::clone(&state.backend);
+    // 下载本身是阻塞 IO（curl 子进程 + 解压），放到阻塞线程池里跑。
+    tauri::async_runtime::spawn_blocking(move || {
+        let sink = move |p: KernelProgress| {
+            // 事件要发到 webview，仍在后台线程里做，emit 本身是线程安全的。
+            let _ = app.emit(KERNEL_PROGRESS_EVENT, &p);
+        };
+        backend.download_kernel(input, Some(&sink))
+    })
+    .await
+    .map_err(|e| IpcError::internal(format!("下载任务异常退出: {e}")))?
 }
 
 // -- 观测 -------------------------------------------------------------------

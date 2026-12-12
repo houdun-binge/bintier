@@ -621,15 +621,23 @@ impl Backend {
     /// 下载并安装指定版本。已装则覆盖重装（下载是明确用户意图）。
     ///
     /// `progress`：可选进度回调（阶段 + 字节数），桌面壳拿去 emit 给前端画
-    /// 进度条；`None` 时只把阶段变化记进事件流。下载全程持锁——后端天然
-    /// 串行，同一时刻只有一个下载在跑。
+    /// 进度条；`None` 时只把阶段变化记进事件流。
+    ///
+    /// **下载全程不持 `inner` 锁**：32MB 资产要几十秒，持锁会让 1Hz 采集线程
+    /// 和所有 UI 命令一起堵住，表现就是「点下载整个界面卡死」。下载与解压只碰
+    /// 内核目录，不碰实例状态，因此可以放开锁；只有事件写入与收尾读配置这两处
+    /// 短暂进锁。
     pub fn download_kernel(
         &self,
         input: DownloadKernelInput,
         progress: Option<&dyn Fn(bin_kernel::KernelProgress)>,
     ) -> Result<KernelView, IpcError> {
-        let inner = self.lock();
         let v = KernelVersion::parse(&input.version).map_err(IpcError::from)?;
+        {
+            // 目录抓取本身走网络，同样不该持锁；只借一下内核目录。
+            let inner = self.lock();
+            inner.record("info", "kernel", None, &format!("下载内核 {}", v), "开始下载");
+        }
         let remote = bin_kernel::fetch_catalog().map_err(IpcError::from)?;
         let pick = remote
             .iter()
@@ -638,21 +646,30 @@ impl Backend {
                 IpcError::fault(FaultCode::KernelMissing).with_detail(format!(
                     "version {v} not found in upstream releases catalog"
                 ))
-            })?;
+            })?
+            .clone();
+
         let name = format!("下载内核 {}", v);
-        inner.record("info", "kernel", None, &name, "开始下载");
         let mut last_stage = String::new();
-        let install = bin_kernel::download_and_install(inner.mgr.kernels(), pick, &mut |p| {
-            // 阶段变化进事件流（时间线）；字节进度走回调，不刷屏。
+        // 进度/阶段事件每次都重新拿锁，写完立刻释放。
+        // KernelStore 只是个目录句柄，拿根路径另建一个即可，不必让下载过程
+        // 持有 Inner 锁。
+        let store = {
+            let inner = self.lock();
+            bin_kernel::KernelStore::new(inner.mgr.kernels().root().to_path_buf())
+        };
+        let install = bin_kernel::download_and_install(&store, &pick, &mut |p| {
             if p.stage != last_stage {
                 last_stage = p.stage.clone();
-                inner.record("info", "kernel", None, &name, &p.stage);
+                self.lock().record("info", "kernel", None, &name, &p.stage);
             }
             if let Some(cb) = progress {
                 cb(p);
             }
         })
         .map_err(IpcError::from)?;
+
+        let inner = self.lock();
         // 下载后立刻探测能力指纹，与本地导入同语义。
         let _ = inner.mgr.kernels().probe(&v);
         let manifest = inner.mgr.kernels().install(&v).map_err(IpcError::from)?;
