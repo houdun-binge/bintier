@@ -103,3 +103,24 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release edit "${{ github.ref_name }}" --draft=false --latest
+      # Gitee 的更新源指向仓库里的 latest.json（Gitee 没有 releases/latest 这种别名），
+      # 发版后要把清单同步回 master，否则国内用户查到的还是旧版本。
+      - name: Refresh latest.json on master
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          git config user.name "BinTier CI"
+          git config user.email "ci@bintier.local"
+          git fetch origin master --depth 1
+          git checkout master
+          Copy-Item "crates/bintier-desktop/target/release/bundle/latest.json" "latest.json" -Force
+          git add latest.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "chore: latest.json 更新到 $tag [skip ci]"
+            git push origin master
+          } else {
+            Write-Host "latest.json 没有变化"
+          }

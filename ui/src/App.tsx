@@ -19,6 +19,7 @@ import { DashboardView } from './views/DashboardView';
 import { useDashboard } from './hooks/useDashboard';
 import appIcon from './assets/app-icon.png';
 import { applyDiff } from './topology';
+import { memo } from 'react';
 import type {
   AppEvent,
   InstanceView,
@@ -26,6 +27,7 @@ import type {
   LogTail,
   MetricsTick,
   NodeInfo,
+  PeerSnapshot,
   RouteInfo,
   SystemView,
   TrafficSource,
@@ -42,6 +44,32 @@ interface Banner {
   /** 可选的补救动作（如 E5001 的「以管理员重启」）。 */
   action?: { label: string; run: () => void };
 }
+
+/** 两份 peer 表内容一致时返回 true：避免每次轮询都触发整棵拓扑重排。 */
+function samePeers(a: PeerSnapshot[], b: PeerSnapshot[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.key !== y.key ||
+      x.ipv4 !== y.ipv4 ||
+      x.hostname !== y.hostname ||
+      x.tunnel_proto !== y.tunnel_proto ||
+      x.cost !== y.cost ||
+      x.latency_ms !== y.latency_ms ||
+      x.role !== y.role
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// 拓扑与图表是页面上最重的两块：peer 表没变时让它们整块跳过重渲染。
+const TopologyMemo = memo(Topology);
+const TrafficChartMemo = memo(TrafficChart);
 
 export default function App() {
   const [system, setSystem] = useState<SystemView | null>(null);
@@ -229,7 +257,10 @@ export default function App() {
           }
           case 'topology': {
             if (ev.id !== selectedRef.current) break;
-            setPeers((prev) => applyDiff(prev, ev.diff));
+            // 没有新增/下线时保持原引用：拓扑与列表据此跳过重渲染
+            setPeers((prev) =>
+              ev.diff.upserts.length === 0 && ev.diff.removed.length === 0 ? prev : applyDiff(prev, ev.diff),
+            );
             setCounts({
               online: ev.diff.online,
               p2p: ev.diff.p2p,
@@ -333,7 +364,7 @@ export default function App() {
         setRate(detail.metrics.rate);
         setLatency(detail.metrics.avg_latency_ms);
         if (detail.metrics.traffic_source) setTrafficSource(detail.metrics.traffic_source);
-        setPeers(detail.topology.peers);
+        setPeers((prev) => (samePeers(prev, detail.topology.peers) ? prev : detail.topology.peers));
         setCounts({
           online: detail.topology.diff.online,
           p2p: detail.topology.diff.p2p,
@@ -379,7 +410,7 @@ export default function App() {
         setRate(detail.metrics.rate);
         setLatency(detail.metrics.avg_latency_ms);
         if (detail.metrics.traffic_source) setTrafficSource(detail.metrics.traffic_source);
-        setPeers(detail.topology.peers);
+        setPeers((prev) => (samePeers(prev, detail.topology.peers) ? prev : detail.topology.peers));
         setCounts({
           online: detail.topology.diff.online,
           p2p: detail.topology.diff.p2p,
@@ -844,7 +875,7 @@ export default function App() {
                   />
                 )}
 
-                <TrafficChart
+                <TrafficChartMemo
                   samples={ticks}
                   rate={rate}
                   latencyMs={latency}
@@ -858,7 +889,7 @@ export default function App() {
                   selfIp={node?.ipv4_cidr ?? node?.ipv4 ?? selected.ipv4 ?? undefined}
                 />
 
-                <Topology
+                <TopologyMemo
                   node={node}
                   peers={peers}
                   online={counts.online}

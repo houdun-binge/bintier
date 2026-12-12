@@ -25,6 +25,17 @@
   --accent-tx-fill: rgba(75, 163, 255, 0.13);
   --accent-rx-fill: rgba(61, 220, 151, 0.13);
 
+  /* 圆角四档 + 胶囊：组件只从这里取值，不要在样式里写死数字 */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-pill: 999px;
+
+  /* 强调色上的文字色（按钮内文字），避免各处硬编码 */
+  --on-accent: #04121f;
+
   --mono: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
   --radius: 12px;
 
@@ -65,7 +76,7 @@
 ::-webkit-scrollbar-thumb {
   background-color: transparent;
   border: 4px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background-clip: content-box;
 }
 
@@ -198,7 +209,7 @@ body {
 .badge {
   font-size: 13px;
   padding: 3px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   color: var(--text-dim);
   background: var(--panel);
@@ -230,7 +241,7 @@ button.badge:hover {
   align-items: center;
   gap: 2px;
   padding: 8px 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--text-dim);
@@ -262,7 +273,7 @@ button.badge:hover {
   font: inherit;
   font-size: 14px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--text);
@@ -298,7 +309,7 @@ button.badge:hover {
 .peer-sec-tag {
   font-size: 13px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
 }
 
@@ -317,7 +328,7 @@ button.badge:hover {
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--panel-2);
   border-left-width: 3px;
@@ -367,7 +378,7 @@ button.badge:hover {
   margin-bottom: 12px;
   padding: 10px;
   border: 1px dashed var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .share-import-row {
@@ -380,7 +391,7 @@ button.badge:hover {
   font: inherit;
   font-size: 14px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--text);
@@ -405,7 +416,7 @@ button.badge:hover {
 
 .adv-group {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
@@ -460,7 +471,7 @@ button.badge:hover {
   font: inherit;
   font-size: 14px;
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--text);
@@ -511,7 +522,7 @@ button.badge:hover {
   padding: 11px 16px;
   font-size: 14px;
   font-weight: 600;
-  color: #04121f;
+  color: var(--on-accent);
   background: linear-gradient(90deg, #4ba3ff 0%, #7cc4ff 100%);
   border-bottom: 1px solid rgba(75, 163, 255, 0.75);
 }
@@ -546,7 +557,7 @@ button.badge:hover {
 .banner-cta {
   flex: 0 0 auto;
   padding: 5px 14px;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   border: 1px solid rgba(4, 18, 31, 0.35);
   background: #04121f;
   color: #eaf4ff;
@@ -570,7 +581,7 @@ button.badge:hover {
 }
 
 .banner-close-x:hover {
-  color: #04121f;
+  color: var(--on-accent);
 }
 
 /* -- 布局 ---------------------------------------------------------------- */
@@ -704,7 +715,7 @@ button.badge:hover {
 .state {
   font-size: 13px;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line);
   color: var(--text-dim);
 }
@@ -736,7 +747,7 @@ button.badge:hover {
 .tag {
   font-size: 12px;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--line);
   color: var(--text-dim);
   white-space: nowrap;
@@ -922,7 +933,7 @@ button.badge:hover {
 .chip {
   font-size: 13px;
   padding: 2px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   color: var(--text-dim);
 }
@@ -991,7 +1002,7 @@ button.badge:hover {
 .topo-node {
   min-width: 140px;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--panel-2);
   border: 1px solid var(--line);
   text-align: left;
@@ -1047,7 +1058,7 @@ button.badge:hover {
   right: 6px;
   font-size: 11px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--panel);
   border: 1px solid var(--line);
   color: var(--text-dim);
@@ -1219,7 +1230,7 @@ button {
   font: inherit;
   font-size: 13px;
   padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid rgba(75, 163, 255, 0.45);
   background: rgba(75, 163, 255, 0.14);
   color: #d6e7ff;
@@ -1398,7 +1409,7 @@ button.power:hover:not(:disabled) {
   font: inherit;
   font-size: 14px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--text);
@@ -1433,7 +1444,7 @@ button.power:hover:not(:disabled) {
   flex-direction: column;
   gap: 2px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px dashed var(--line);
   color: var(--text);
   font-size: 14px;
@@ -1479,7 +1490,7 @@ button.danger:hover:not(:disabled) {
   gap: 12px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--panel-2);
 }
 
@@ -1507,7 +1518,7 @@ button.danger:hover:not(:disabled) {
   margin-top: 4px;
   padding: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--panel-2);
   color: inherit;
   font: inherit;
@@ -1520,7 +1531,7 @@ button.danger:hover:not(:disabled) {
   gap: 12px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--panel-2);
 }
 
@@ -1579,7 +1590,7 @@ button.danger:hover:not(:disabled) {
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: rgba(0, 0, 0, 0.26);
 }
 
@@ -1589,7 +1600,7 @@ button.danger:hover:not(:disabled) {
   font-size: 14px;
   color: var(--text-dim);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   cursor: pointer;
 }
@@ -1712,7 +1723,7 @@ button.danger:hover:not(:disabled) {
   width: 100%;
   padding: 7px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -1893,7 +1904,7 @@ button.danger:hover:not(:disabled) {
   align-items: center;
   gap: 8px;
   padding: 7px 12px;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--line);
   background: var(--panel-2);
   font-size: 14px;
@@ -2004,7 +2015,7 @@ button.danger:hover:not(:disabled) {
   gap: 8px;
   padding: 12px 14px 11px 17px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: linear-gradient(180deg, #151d27 0%, #111821 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   cursor: pointer;
@@ -2205,7 +2216,7 @@ button.danger:hover:not(:disabled) {
   gap: 12px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--panel-2);
 }
 
@@ -2278,7 +2289,7 @@ button.danger:hover:not(:disabled) {
   min-width: 0;
   padding: 3px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -2447,7 +2458,7 @@ button.alert-more:hover {
   padding: 7px 10px;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   color: var(--text-dim);
   font: inherit;
   font-size: 14px;
@@ -2512,7 +2523,7 @@ button.alert-more:hover {
   padding: 10px 12px;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 /* ---------------------------------------------------------------------------
@@ -2549,7 +2560,7 @@ button.primary:hover:not(:disabled) {
   padding: 14px 16px;
   background: var(--panel-2);
   border: 1px solid rgba(255, 107, 107, 0.28);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .banner-fault {
@@ -2686,12 +2697,12 @@ button.primary:hover:not(:disabled) {
   padding: 12px 14px;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .share-warning {
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   background: rgba(240, 180, 41, 0.1);
   border: 1px solid rgba(240, 180, 41, 0.35);
   color: #ffe1a3;
@@ -2701,7 +2712,7 @@ button.primary:hover:not(:disabled) {
 
 .share-note {
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   background: rgba(75, 163, 255, 0.07);
   border: 1px solid rgba(75, 163, 255, 0.22);
   color: #cfe4ff;
@@ -2716,7 +2727,7 @@ button.primary:hover:not(:disabled) {
   padding: 12px;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 /* 扫码区：白底保证任何主题下都能被相机识别 */
@@ -2727,12 +2738,12 @@ button.primary:hover:not(:disabled) {
   padding: 12px;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .share-qr canvas {
   flex: 0 0 auto;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: #ffffff;
 }
 
@@ -2801,7 +2812,7 @@ button.primary:hover:not(:disabled) {
 
 .settings-msg {
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   padding: 9px 12px;
 }
 
@@ -2874,7 +2885,7 @@ input.switch {
   width: 42px;
   height: 24px;
   margin: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: #263241;
   border: 1px solid var(--line);
   position: relative;
@@ -2938,7 +2949,7 @@ input.switch:focus-visible {
   text-align: left;
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: var(--radius-xl);
   color: var(--text);
   font: inherit;
   cursor: pointer;
@@ -2956,7 +2967,7 @@ input.switch:focus-visible {
   flex: 0 0 34px;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: rgba(75, 163, 255, 0.12);
   color: var(--accent);
   font-size: 18px;
@@ -2980,7 +2991,7 @@ input.switch:focus-visible {
 
 .scenario-hint {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: rgba(61, 220, 151, 0.14);
   color: var(--p2p);
   font-size: 10.5px;
@@ -3000,7 +3011,7 @@ input.switch:focus-visible {
 
 .scenario-tip {
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   background: rgba(75, 163, 255, 0.08);
   border: 1px solid rgba(75, 163, 255, 0.25);
   color: #cfe4ff;
@@ -3019,7 +3030,7 @@ input.switch:focus-visible {
   gap: 7px;
   padding: 5px 12px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   font-size: 12px;
   color: var(--text-dim);
@@ -3158,7 +3169,7 @@ input.switch:focus-visible {
   gap: 8px;
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--danger) 8%, transparent);
   font-size: 12px;
 }
@@ -3174,7 +3185,7 @@ input.switch:focus-visible {
   margin: 10px 0 12px;
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--p2p) 40%, var(--line));
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--p2p) 6%, transparent);
 }
 
@@ -3193,14 +3204,14 @@ input.switch:focus-visible {
 
 .dl-bar {
   height: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--line);
   overflow: hidden;
 }
 
 .dl-bar-fill {
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--p2p);
   transition: width 0.4s ease;
 }
@@ -3291,7 +3302,7 @@ input.switch:focus-visible {
   font-size: 10.5px;
   letter-spacing: 0.05em;
   padding: 2px 7px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   color: var(--text-dim);
   background: var(--panel-2);
@@ -3316,7 +3327,7 @@ input.switch:focus-visible {
 .svc-address {
   font-size: 13px;
   padding: 7px 9px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   border: 1px solid var(--line);
   overflow: hidden;
@@ -3380,7 +3391,7 @@ input.switch:focus-visible {
 .acl-scope {
   border: 1px solid rgba(240, 180, 41, 0.35);
   background: rgba(240, 180, 41, 0.07);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   padding: 10px 13px;
   font-size: 12.5px;
   line-height: 1.65;
@@ -3467,7 +3478,7 @@ input.switch:focus-visible {
   justify-self: start;
   font-size: 11.5px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
 }
 
@@ -3490,7 +3501,7 @@ input.switch:focus-visible {
 .acl-script {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--line);
   background: var(--bg);
   font-size: 12px;
@@ -3520,7 +3531,7 @@ input.switch:focus-visible {
 .member-policy {
   border: 1px solid rgba(75, 163, 255, 0.3);
   background: rgba(75, 163, 255, 0.06);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   padding: 10px 13px;
   font-size: 12.5px;
   line-height: 1.65;
@@ -3598,7 +3609,7 @@ input.switch:focus-visible {
   flex: none;
   font-size: 10.5px;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--line);
   color: var(--text-dim);
 }
@@ -3659,7 +3670,7 @@ input.switch:focus-visible {
   font: inherit;
   font-size: 12px;
   padding: 9px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--text);
@@ -3683,7 +3694,7 @@ input.switch:focus-visible {
   gap: 12px;
   margin-top: 6px;
   padding: 12px 14px;
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--line);
   background: var(--panel-2);
 }
@@ -3731,10 +3742,10 @@ input.switch:focus-visible {
 button.upd-cta {
   flex: 0 0 auto;
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--accent);
   background: var(--accent);
-  color: #04121f;
+  color: var(--on-accent);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -3788,3 +3799,83 @@ button.upd-cta:disabled {
   color: var(--danger);
 }
 
+
+
+/* -- 首启引导 ------------------------------------------------------------- */
+
+.first-run {
+  margin: 0 0 14px;
+  padding: 16px 18px;
+}
+
+.first-run-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.first-run-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.first-run-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.first-run-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel-2);
+}
+
+.first-run-steps li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.first-run-steps li strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+.first-run-steps li p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.first-run-steps li.is-done {
+  border-color: color-mix(in srgb, var(--p2p) 40%, transparent);
+}
+
+.first-run-idx {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.first-run-steps li.is-done .first-run-idx {
+  background: color-mix(in srgb, var(--p2p) 20%, transparent);
+  border-color: transparent;
+  color: var(--p2p);
+}
