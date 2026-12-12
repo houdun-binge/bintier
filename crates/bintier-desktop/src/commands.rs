@@ -523,3 +523,52 @@ pub fn restart_elevated(app: tauri::AppHandle) -> Result<(), IpcError> {
     });
     Ok(())
 }
+// -- 可达性探测 --------------------------------------------------------------
+
+/// 探测目标：id 只用于回传对应关系，前端拿它匹配列表项。
+#[derive(serde::Deserialize)]
+pub struct ProbeTarget {
+    pub id: String,
+    pub host: String,
+    pub port: u16,
+}
+
+#[derive(serde::Serialize)]
+pub struct ProbeOutcome {
+    pub id: String,
+    pub ok: bool,
+    pub latency_ms: u32,
+}
+
+/// 批量 TCP 建连探测（并发）。
+///
+/// 只做三次握手，不发应用层数据，所以对 SSH/RDP 这类协议也没有副作用。
+/// 超时压到 1.5s：地址簿是给人看的，宁可标「不可达」也不要让界面等太久。
+#[tauri::command]
+pub fn probe_endpoints(targets: Vec<ProbeTarget>) -> Vec<ProbeOutcome> {
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::{Duration, Instant};
+
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = targets
+            .into_iter()
+            .map(|t| {
+                scope.spawn(move || {
+                    let started = Instant::now();
+                    let ok = (t.host.as_str(), t.port)
+                        .to_socket_addrs()
+                        .ok()
+                        .and_then(|mut it| it.next())
+                        .map(|addr| TcpStream::connect_timeout(&addr, Duration::from_millis(1500)).is_ok())
+                        .unwrap_or(false);
+                    ProbeOutcome {
+                        id: t.id,
+                        ok,
+                        latency_ms: if ok { started.elapsed().as_millis() as u32 } else { 0 },
+                    }
+                })
+            })
+            .collect();
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
+    })
+}

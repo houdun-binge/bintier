@@ -325,6 +325,7 @@ dependencies = [
  "bin-ipc",
  "bin-platform",
  "bin-state",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",
