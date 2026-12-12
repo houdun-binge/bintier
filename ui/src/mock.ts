@@ -91,6 +91,48 @@ const instances: InstanceView[] = [
     running: undefined,
     peers: [{ uri: 'tcp://10.103.67.33:21010' }],
   }),
+  // 多两个网络 / 一个停止的实例：单实例的 demo 截图看起来像空壳，
+  // 而真实用法往往是「家里 + 公司」两套网并存。
+  instance({
+    id: 'inst-office',
+    name: 'office-lan',
+    network_name: 'office-lan',
+    ipv4: '10.144.7.21',
+    hostname: 'bintier-office',
+    listeners: { tcp: 11020, udp: 11020, wg: 11021, ws: false },
+    peers: [{ uri: 'tcp://public.easytier.cn:11010' }],
+  }),
+  instance({
+    id: 'inst-nas',
+    name: 'nas-bridge',
+    network_name: 'home-lan',
+    kind: 'proxy',
+    ipv4: '10.126.126.30',
+    hostname: 'bintier-nas',
+    listeners: { tcp: 11030, udp: 11030, wg: 0, ws: true },
+    peers: [{ uri: 'tcp://10.126.126.5:11010' }],
+  }),
+  instance({
+    id: 'inst-lab',
+    name: 'lab-test',
+    network_name: 'lab-test',
+    ipv4: '10.200.0.4',
+    hostname: 'bintier-lab',
+    status: {
+      id: 'inst-lab',
+      kernel_version: '2.6.4',
+      state: 'stopped',
+      rpc_unreachable: false,
+      rpc_port: 0,
+      since: isoAgo(1000 * 60 * 60 * 26),
+      restart_count: 0,
+    },
+    state_label: '已停止',
+    health: 'down',
+    health_label: '未运行',
+    running: undefined,
+    peers: [],
+  }),
 ];
 
 // 计数器：单调递增，曲线才像真的（速率由界面按 delta 算）。
@@ -936,11 +978,15 @@ export function createMockBridge() {
           orphan_events: 0,
           recent: rows.slice(0, 6).map((r, i) => ({
             at_ms: Date.now() - i * 37_000,
-            level: i === 0 ? 'info' : i === 1 ? 'warn' : 'info',
+            level: r.fault ? 'warn' : 'info',
             kind: 'lifecycle',
             instance_id: r.id,
             instance_name: r.name,
-            text: i === 0 ? '已启动 · 10.126.126.10' : i === 1 ? '控制面失联，RPC 无响应' : '控制面已恢复',
+            text: r.fault
+              ? `${r.state_label}：${r.fault === 'port_conflict' ? '监听端口被占用' : '需要处理'}`
+              : r.state === 'running'
+                ? `已启动 · ${r.ipv4 ?? '仅中转'}`
+                : '已停止',
           })),
         } as unknown as T;
       }
