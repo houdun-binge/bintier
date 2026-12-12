@@ -2020,7 +2020,8 @@ button.danger:hover:not(:disabled) {
 
 .icard-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  /* 340px 起排：1440px 窗口下内容区约 1150px，正好三列；再窄自动降回两列。 */
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: 12px;
   align-items: start;
 }
@@ -2111,6 +2112,17 @@ button.danger:hover:not(:disabled) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* 名字是卡片的标题：先保证它拿得到宽度，再让右侧标签收缩。
+     否则「game-relay」这类名字会被角标一路压成「game-rel…」。 */
+  flex: 1 1 auto;
+  min-width: 6ch;
+}
+
+/* 头部标签一律不折行、不缩字距；空间不够时宁可让名字省略。 */
+.icard-head > .tag,
+.icard-head > .state {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .icard-kv {
@@ -4004,10 +4016,20 @@ button.upd-cta:disabled {
   border-left: 1px solid var(--line);
 }
 
-/* 实例卡片在窄列里不要把操作按钮挤成两行。 */
+/* 实例卡片在窄列里不要把操作按钮挤成两行。
+ * 三个按钮 + 间距在 220px 宽里刚刚好；再窄就让按钮收缩而不是折行。 */
+.inst-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
 .inst-actions button {
-  padding: 3px 9px;
-  font-size: 12.5px;
+  white-space: nowrap;
+  padding: 3px 6px;
+  font-size: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* 页面说明行去掉 h1 后，顶部留白要收一点，否则会显得被压扁。 */
