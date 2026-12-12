@@ -648,29 +648,27 @@ fn system_proxy() -> Option<String> {
     windows_ie_proxy()
 }
 
-/// 读 `HKCU\...\Internet Settings\ProxyServer`。
-/// 如 `http=127.0.0.1:7890;https=127.0.0.1:7890` 或裸 `127.0.0.1:7890`。
+/// 读 `HKCU\...\Internet Settings`。
+///
+/// Windows 上 `ProxyServer` 的值**即使关掉代理也会留着**（用户或代理软件只把
+/// `ProxyEnable` 置 0）。只读 ProxyServer 会把一条已失效的代理硬塞给 curl，
+/// 于是所有请求都连不上 —— 之前就是这样把「在线下载内核」全打挂的。
+/// 所以必须先看 `ProxyEnable`，再确认代理端口真的在监听。
 #[cfg(windows)]
 fn windows_ie_proxy() -> Option<String> {
-    let mut cmd = Command::new("reg");
-    cmd.args([
-        "query",
-        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
-        "/v",
-        "ProxyServer",
-    ]);
-    hide_window(&mut cmd);
-    let out = cmd.output().ok()?;
-    if !out.status.success() {
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+
+    // 1) 系统代理关着 = 没有代理，ProxyServer 只是残留值。
+    let enabled = reg_query(key, "ProxyEnable")
+        .and_then(|v| v.trim().to_string().parse::<u32>().ok())
+        .map(|v| v != 0)
+        .unwrap_or(false);
+    if !enabled {
         return None;
     }
-    let text = String::from_utf8_lossy(&out.stdout);
-    // reg 输出里 `ProxyServer    REG_SZ    http=127.0.0.1:7890;https=127.0.0.1:7890`
-    let raw = text
-        .lines()
-        .find(|l| l.contains("ProxyServer"))?
-        .rsplit_once(' ')
-        .map(|(_, v)| v.trim())?;
+
+    let raw = reg_query(key, "ProxyServer")?;
+    let raw = raw.trim();
     if raw.is_empty() {
         return None;
     }
@@ -679,11 +677,9 @@ fn windows_ie_proxy() -> Option<String> {
         .split(';')
         .find_map(|seg| {
             let (k, v) = seg.split_once('=')?;
-            if k.trim().eq_ignore_ascii_case("https") {
-                Some(v.trim().to_string())
-            } else {
-                None
-            }
+            k.trim()
+                .eq_ignore_ascii_case("https")
+                .then(|| v.trim().to_string())
         })
         .unwrap_or_else(|| {
             raw.trim_start_matches("http=")
@@ -691,12 +687,64 @@ fn windows_ie_proxy() -> Option<String> {
                 .to_string()
         });
     if picked.is_empty() {
-        None
-    } else if picked.contains("://") {
-        Some(picked)
-    } else {
-        Some(format!("http://{picked}"))
+        return None;
     }
+    let with_scheme = if picked.contains("://") {
+        picked
+    } else {
+        format!("http://{picked}")
+    };
+    // 2) 端口没人监听 = 代理软件没开，宁可直连也不要连一个死端口。
+    if !proxy_reachable(&with_scheme) {
+        return None;
+    }
+    Some(with_scheme)
+}
+
+/// 代理主机:端口是否真的能建连（150ms 超时，探测失败按不可用处理）。
+#[cfg(windows)]
+fn proxy_reachable(proxy: &str) -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::Duration;
+
+    let hostport = proxy
+        .trim_start_matches("http://")
+        .trim_start_matches("https://")
+        .trim_end_matches('/');
+    let Some((host, port)) = hostport.rsplit_once(':') else {
+        return false;
+    };
+    let Ok(port) = port.trim().parse::<u16>() else {
+        return false;
+    };
+    let mut addrs = match (host.trim_matches(['[', ']']), port).to_socket_addrs() {
+        Ok(a) => a,
+        Err(_) => return false,
+    };
+    matches!(
+        addrs.next(),
+        Some(addr) if TcpStream::connect_timeout(&addr, Duration::from_millis(150)).is_ok()
+    )
+}
+
+/// 读一个 REG_SZ / REG_DWORD 值（`reg query` 的原始后半段）。
+#[cfg(windows)]
+fn reg_query(key: &str, value: &str) -> Option<String> {
+    let mut cmd = Command::new("reg");
+    cmd.args(["query", key, "/v", value]);
+    hide_window(&mut cmd);
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    // 行形如 `    ProxyEnable    REG_DWORD    0x0` / `    ProxyServer    REG_SZ    127.0.0.1:7890`
+    text.lines()
+        .find(|l| l.trim_start().starts_with(value))
+        .and_then(|l| {
+            let parts: Vec<&str> = l.split_whitespace().collect();
+            (parts.len() > 2).then(|| parts[2..].join(" "))
+        })
 }
 
 #[cfg(not(windows))]

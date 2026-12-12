@@ -46,6 +46,13 @@ jobs:
       - name: Enable updater capability
         shell: pwsh
         run: |
+          # 仓库已带 capabilities/default.json；这里只在缺失时兜底写入，
+          # 避免 CI 覆盖掉本地维护的权限清单。
+          $path = "crates/bintier-desktop/capabilities/default.json"
+          if (Test-Path $path) {
+            Write-Host "capabilities/default.json 已存在，跳过"
+            exit 0
+          }
           New-Item -ItemType Directory -Force -Path crates/bintier-desktop/capabilities | Out-Null
           @'
           {
@@ -55,7 +62,7 @@ jobs:
             "windows": ["main"],
             "permissions": ["core:default", "updater:default"]
           }
-          '@ | Set-Content crates/bintier-desktop/capabilities/default.json -Encoding utf8
+          '@ | Set-Content $path -Encoding utf8
 
       # 安装包不含 kernel/：首次启动需联网下载内核，或使用便携包。
       - name: Build NSIS/MSI + updater artifacts
