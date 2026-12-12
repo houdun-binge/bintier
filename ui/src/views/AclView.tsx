@@ -212,7 +212,6 @@ export function AclView({ system, onRestartElevated }: Props) {
     <main className="acl-page">
       <header className="settings-head">
         <div>
-          <h1>安全</h1>
           <p className="dim">
             用本机 Windows 防火墙限制谁能访问这台电脑。只影响当前设备。
           </p>

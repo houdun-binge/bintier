@@ -476,7 +476,7 @@ export function createMockBridge() {
     resume_on_launch: true,
     log_retain_days: 14,
     base_dir: '~/.bintier',
-    app_version: '1.1.0',
+    app_version: '2.0.0',
     platform: 'windows',
     default_kernel_version: '2.6.4',
   };

@@ -208,7 +208,6 @@ export function SettingsView({ system, knownUpdate }: Props) {
     <div className="settings-page">
       <div className="settings-head">
         <div>
-          <h1>设置</h1>
           <p className="dim">这些开关会立即影响 BinTier 下一次启动或后台行为。</p>
         </div>
         <button onClick={() => void save()} disabled={!dirty || busy}>
