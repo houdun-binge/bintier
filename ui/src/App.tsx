@@ -777,7 +777,7 @@ export default function App() {
         </button>
       </nav>
 
-      <div className="appmain">
+      <div className="appmain" data-view={view}>
       <header className="topbar">
         <h1 className="topbar-title">{PAGE_TITLES[view]}</h1>
         <div className="topbar-right">
