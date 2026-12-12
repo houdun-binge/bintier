@@ -552,6 +552,21 @@ export function InstanceDialog({ instance, onClose, onSaved }: Props) {
         placeholder={'tcp://your-server.example:11010\ntcp://10.0.0.1:11010'}
         className="mono"
       />
+      {servers.length > 1 && (
+        <button
+          type="button"
+          className="ghost small server-insert-all"
+          onClick={() => {
+            const lines = form.peers.split('\n').map((l) => l.trim()).filter(Boolean);
+            for (const s of servers) {
+              if (!lines.includes(s.addr)) lines.push(s.addr);
+            }
+            set('peers', lines.join('\n'));
+          }}
+        >
+          插入全部地址（{servers.length}）
+        </button>
+      )}
       {servers.length > 0 && (
         <select
           value=""

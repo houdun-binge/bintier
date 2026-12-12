@@ -128,6 +128,7 @@ fn main() {
             commands::open_logs_dir,
             commands::open_releases_page,
             commands::updater_enabled,
+            commands::probe_endpoints,
             commands::get_instance,
             commands::preflight_instance,
             commands::instance_dir_path,

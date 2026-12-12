@@ -3879,3 +3879,25 @@ button.upd-cta:disabled {
   border-color: transparent;
   color: var(--p2p);
 }
+
+/* 可达性标记：绿=通（带延迟），红=不通。没探测过就不显示，避免误报「离线」。 */
+.probe-dot {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-family: var(--mono);
+  border: 1px solid transparent;
+}
+
+.probe-dot.is-ok {
+  color: var(--p2p);
+  background: color-mix(in srgb, var(--p2p) 12%, transparent);
+  border-color: color-mix(in srgb, var(--p2p) 30%, transparent);
+}
+
+.probe-dot.is-bad {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}

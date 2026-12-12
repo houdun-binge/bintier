@@ -20,6 +20,8 @@ export function ServerDialog({ onClose }: Props) {
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  /** 地址簿可达性：id -> 结果。没探测过的地址不显示状态，不制造「离线」假象。 */
+  const [probe, setProbe] = useState<Record<string, { ok: boolean; ms: number }>>({});
 
   /** 正在编辑的服务器 id；null = 新增；undefined 隐藏表单。 */
   const [editing, setEditing] = useState<string | null | undefined>(undefined);
@@ -38,6 +40,39 @@ export function ServerDialog({ onClose }: Props) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // 每 20 秒对 tcp 地址做一次建连探测；只认 tcp://，其它协议无法这样判断。
+  useEffect(() => {
+    if (servers.length === 0) return;
+    let alive = true;
+    const targets = servers
+      .map((s) => {
+        const m = /^tcp:\/\/([^:/]+):(\d+)/.exec(s.addr.trim());
+        return m ? { id: s.id, host: m[1], port: Number(m[2]) } : null;
+      })
+      .filter((x): x is { id: string; host: string; port: number } => x !== null);
+    if (targets.length === 0) return;
+
+    const run = () => {
+      void api
+        .probeEndpoints(targets)
+        .then((list) => {
+          if (!alive) return;
+          const next: Record<string, { ok: boolean; ms: number }> = {};
+          for (const r of list) next[r.id] = { ok: r.ok, ms: r.latency_ms };
+          setProbe(next);
+        })
+        .catch(() => {
+          /* 探测失败不影响地址簿本身 */
+        });
+    };
+    run();
+    const timer = window.setInterval(run, 20_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [servers]);
 
   function startAdd() {
     setEditing(null);
@@ -134,7 +169,14 @@ export function ServerDialog({ onClose }: Props) {
                       {s.name}
                       {s.note && <span className="dim small">{s.note}</span>}
                     </div>
-                    <div className="mono dim small">{s.addr}</div>
+                    <div className="mono dim small">
+                      {s.addr}
+                      {probe[s.id] && (
+                        <span className={`probe-dot ${probe[s.id].ok ? 'is-ok' : 'is-bad'}`}>
+                          {probe[s.id].ok ? `${probe[s.id].ms} ms` : '不可达'}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="server-actions">
                     <button className="ghost small" disabled={busy || removing === s.id} onClick={() => startEdit(s)}>

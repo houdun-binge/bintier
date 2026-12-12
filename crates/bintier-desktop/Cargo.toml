@@ -24,6 +24,7 @@ bin-ipc = { path = "../bin-ipc" }
 bin-config = { path = "../bin-config" }
 bin-platform = { path = "../bin-platform" }
 bin-state = { path = "../bin-state" }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-notification = "2"

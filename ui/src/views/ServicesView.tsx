@@ -72,6 +72,8 @@ export function ServicesView({ instances }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editing, setEditing] = useState<ServiceView | 'new' | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
+  /** 可达性：id -> 结果。只测实例在跑的服务——没连上时测内网地址必然失败，标「离线」是误导。 */
+  const [probe, setProbe] = useState<Record<string, { ok: boolean; ms: number }>>({});
   const [saving, setSaving] = useState(false);
 
   const tunInstances = useMemo(() => instances.filter((i) => i.kind === 'tun'), [instances]);
@@ -88,6 +90,36 @@ export function ServicesView({ instances }: Props) {
     }
   }, []);
 
+  useEffect(() => {
+    const targets = services
+      .filter((s) => s.instance_running && !s.instance_id?.startsWith?.('__'))
+      .map((s) => ({ id: s.id, host: s.host, port: s.port }))
+      .filter((x) => Boolean(x.host));
+    if (targets.length === 0) {
+      setProbe({});
+      return;
+    }
+    let alive = true;
+    const run = () => {
+      void api
+        .probeEndpoints(targets)
+        .then((list) => {
+          if (!alive) return;
+          const next: Record<string, { ok: boolean; ms: number }> = {};
+          for (const r of list) next[r.id] = { ok: r.ok, ms: r.latency_ms };
+          setProbe(next);
+        })
+        .catch(() => {
+          /* 探测失败不影响列表 */
+        });
+    };
+    run();
+    const timer = window.setInterval(run, 20_000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [services]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -263,6 +295,11 @@ export function ServicesView({ instances }: Props) {
                         经 {s.instance_name}
                         {s.instance_running ? '' : ' · 实例未运行'}
                       </span>
+                      {probe[s.id] && (
+                        <span className={`probe-dot ${probe[s.id].ok ? 'is-ok' : 'is-bad'}`}>
+                          {probe[s.id].ok ? `${probe[s.id].ms} ms` : '不可达'}
+                        </span>
+                      )}
                     </>
                   )}
                 </div>

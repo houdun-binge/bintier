@@ -130,6 +130,9 @@ export const api = {
     call<NetworkView[]>('upsert_network', { input }),
   /** 全部服务器节点（对端地址簿）。 */
   listServers: () => call<ServerView[]>('list_servers'),
+  /** 批量 TCP 建连探测：只做三次握手，用于服务与地址簿的在线状态。 */
+  probeEndpoints: (targets: { id: string; host: string; port: number }[]) =>
+    call<{ id: string; ok: boolean; latency_ms: number }[]>('probe_endpoints', { targets }),
   /** 新增服务器节点，返回刷新后的整张列表。 */
   addServer: (input: AddServerInput) => call<ServerView[]>('add_server', { input }),
   /** 按 id 更新服务器节点，返回刷新后的整张列表。 */
