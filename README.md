@@ -181,6 +181,7 @@ cd ui && npx tsc --noEmit
 
 ## 文档
 
+- [BinTier For Android](https://github.com/houdun-binge/BinTier-For-Android) —— 手机端客户端，独立仓库（Compose + EasyTier JNI）
 - [Wiki](https://github.com/houdun-binge/bintier/wiki) —— 用户手册 / 构建指南 / 常见问题
 - `docs/IPC-命令层.md` —— 47 条命令契约、错误码空间、事件通道
 - `docs/发布打包.md` —— 便携目录、压缩包与 NSIS/MSI 安装包步骤

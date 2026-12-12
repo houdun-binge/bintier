@@ -270,7 +270,7 @@ export function SettingsView({ system, knownUpdate }: Props) {
         <div className="setting-row">
           <div className="setting-text">
             <span className="setting-title">当前版本 v{draft.app_version}</span>
-            <span className="dim small">新版本在 GitHub Releases 发布，安装包与更新清单由 CI 生成。</span>
+            <span className="dim small">同时查询 GitHub 与 Gitee 的更新清单，哪边新版用哪边。</span>
           </div>
           <div className="services-head-actions">
             {updaterOn && (

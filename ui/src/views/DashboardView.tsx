@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { api, errorText } from '../api';
 import { formatBps, formatClock, formatMs } from '../format';
@@ -461,6 +461,14 @@ export function DashboardView({
             />
           </header>
 
+          {t.instances === 0 && (
+            <FirstRunCard
+              kernelVersion={system?.default_kernel_version}
+              onCreate={onCreate}
+              onOpenKernel={onOpenKernel}
+            />
+          )}
+
           <section className="icard-grid">
             {sorted.length === 0 && (
               <div className="panel pad dim">
@@ -508,3 +516,66 @@ export function DashboardView({
     </main>
   );
 }
+
+
+/**
+ * 首次使用引导。
+ *
+ * 桌面端第一次打开是一个空列表，用户不知道该先建网还是先下内核。
+ * 这里按「先有内核 → 再建网络 → 最后分享」的顺序给三步，按钮直接落到现有入口，
+ * 不额外造一套流程。
+ */
+const FirstRunCard = memo(function FirstRunCard({
+  kernelVersion,
+  onCreate,
+  onOpenKernel,
+}: {
+  kernelVersion?: string;
+  onCreate: () => void;
+  onOpenKernel: () => void;
+}) {
+  const kernelReady = Boolean(kernelVersion);
+  return (
+    <section className="panel first-run">
+      <header className="first-run-head">
+        <h2>三步把它跑起来</h2>
+        <span className="dim small">第一次用？照着下面走就行，都在这一个窗口里。</span>
+      </header>
+      <ol className="first-run-steps">
+        <li className={kernelReady ? 'is-done' : ''}>
+          <span className="first-run-idx">{kernelReady ? '✓' : '1'}</span>
+          <div>
+            <strong>准备内核</strong>
+            <p className="dim small">
+              {kernelReady
+                ? `已经就绪：EasyTier ${kernelVersion}`
+                : '便携包自带内核；安装版首次启动会自动下载。也可以手动选一个版本。'}
+            </p>
+          </div>
+          {!kernelReady && (
+            <button className="small" onClick={onOpenKernel}>
+              打开内核中心
+            </button>
+          )}
+        </li>
+        <li>
+          <span className="first-run-idx">2</span>
+          <div>
+            <strong>建一张网络</strong>
+            <p className="dim small">起个网络名、设个密钥。已经有别人的邀请链接就选「加入已有网络」。</p>
+          </div>
+          <button className="small primary" onClick={onCreate}>
+            新建实例
+          </button>
+        </li>
+        <li>
+          <span className="first-run-idx">3</span>
+          <div>
+            <strong>启动并分享</strong>
+            <p className="dim small">点实例卡片上的「启动」；进网后点「分享」把二维码或链接发给对方。</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+  );
+});

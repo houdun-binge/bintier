@@ -43,7 +43,8 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA2NjQ2OTFEOTYyMTIzRDgKUldUWUl5R1dIV2xrQm03S3ZYOFEyL3pHbmVicXhMeHMvVENIenNzbmFuYitjWHR2akVBUDhFdmgK",
       "endpoints": [
-        "https://github.com/houdun-binge/bintier/releases/latest/download/latest.json"
+        "https://github.com/houdun-binge/bintier/releases/latest/download/latest.json",
+        "https://gitee.com/Ru_Liu/bintier/raw/master/latest.json"
       ]
     }
   }
