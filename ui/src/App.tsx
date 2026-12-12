@@ -18,6 +18,8 @@ import { TrafficChart } from './components/TrafficChart';
 import { PeerList } from './components/PeerList';
 import { DashboardView } from './views/DashboardView';
 import { useDashboard } from './hooks/useDashboard';
+import { useTheme } from './theme';
+import type { ThemePref } from './theme';
 import appIcon from './assets/app-icon.png';
 import { applyDiff } from './topology';
 import { memo } from 'react';
@@ -92,6 +94,33 @@ const NAV_ICONS: Record<string, ReactElement> = {
   ),
 };
 
+/** 主题切换图标：跟随系统是一半填色的圆，浅色是太阳，深色是月亮。 */
+const THEME_ICONS: Record<ThemePref, ReactElement> = {
+  system: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <circle cx="10" cy="10" r="7" />
+      <path d="M10 3a7 7 0 010 14z" fill="currentColor" stroke="none" />
+    </svg>
+  ),
+  light: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+      <circle cx="10" cy="10" r="3.6" />
+      <path d="M10 2.1v1.8M10 16.1v1.8M2.1 10h1.8M16.1 10h1.8M4.4 4.4l1.3 1.3M14.3 14.3l1.3 1.3M4.4 15.6l1.3-1.3M14.3 5.7l1.3-1.3" />
+    </svg>
+  ),
+  dark: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+      <path d="M16.2 12.6A6.8 6.8 0 017.4 3.8a6.8 6.8 0 108.8 8.8z" />
+    </svg>
+  ),
+};
+
+const THEME_LABEL: Record<ThemePref, string> = {
+  system: '跟随系统',
+  light: '浅色',
+  dark: '深色',
+};
+
 const PAGE_TITLES: Record<string, string> = {
   dashboard: '总览',
   detail: '实例详情',
@@ -150,6 +179,8 @@ export default function App() {
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
+  /** 明暗主题：存 localStorage，跨窗口重启保留。 */
+  const theme = useTheme();
   /** 启动时查到的新版本：点横幅进设置页时直接拿它渲染卡片，不用再查一次网。 */
   const [knownUpdate, setKnownUpdate] = useState<{ version: string; notes: string; at: string } | null>(null);
 
@@ -796,6 +827,18 @@ export default function App() {
             {runningCount}/{instances.length} 运行
             {alertCount > 0 && <em className="lamp-alert">· {alertCount} 异常</em>}
           </button>
+          <button
+            className="theme-toggle"
+            title={`外观：${THEME_LABEL[theme.pref]}（点击切换 跟随系统 → 浅色 → 深色）`}
+            aria-label={`外观：${THEME_LABEL[theme.pref]}，点击切换`}
+            onClick={() => {
+              const order: ThemePref[] = ['system', 'light', 'dark'];
+              const i = order.indexOf(theme.pref);
+              theme.setPref(order[(i + 1) % order.length]);
+            }}
+          >
+            {THEME_ICONS[theme.pref]}
+          </button>
           {/* 退出兜底：托盘菜单在 Windows 折叠区里可能弹不出来，不能把退出只挂在托盘上 */}
           <button
             className="power"
@@ -879,7 +922,12 @@ export default function App() {
       )}
 
       {view === 'settings' ? (
-        <SettingsView system={system} knownUpdate={knownUpdate} />
+        <SettingsView
+          system={system}
+          knownUpdate={knownUpdate}
+          themePref={theme.pref}
+          onThemeChange={theme.setPref}
+        />
       ) : view === 'kernels' ? (
         <KernelCenterView />
       ) : view === 'services' ? (
