@@ -29,12 +29,15 @@ export PATH="/d/tools/msvc-shim:/d/tools/mingw64/bin:$PATH"
 
 XWIN=C:/Users/32422/AppData/Local/cargo-xwin/xwin
 
+# mingw 的 gcc 版本目录不固定（16.2.0 / 15.2.0 都见过），自动探测。
+GCC_LIB_DIR=$(dirname "$(ls -d /d/tools/mingw64/lib/gcc/x86_64-w64-mingw32/*/libgcc_eh.a | head -n1)")
+
 RUSTFLAGS="\
 -C linker=D:/tools/msvc-shim/link.exe \
 -C link-arg=/libpath:$XWIN/crt/lib/x86_64 \
 -C link-arg=/libpath:$XWIN/sdk/lib/ucrt/x86_64 \
 -C link-arg=/libpath:$XWIN/sdk/lib/um/x86_64 \
--C link-arg=D:/tools/mingw64/lib/gcc/x86_64-w64-mingw32/16.2.0/libgcc_eh.a \
+-C link-arg=$GCC_LIB_DIR/libgcc_eh.a \
 -C link-arg=D:/tools/mingw64/lib/libstdc++.dll.a \
 "
 
