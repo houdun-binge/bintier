@@ -35,6 +35,13 @@
     "shortDescription": "BinTier 桌面端",
     "longDescription": "EasyTier 组网桌面管理器：实例管理、TUN 虚拟组网、实时拓扑与流量。",
     "icon": ["icons/icon.ico"],
+    "resources": {
+      "kernel/core.exe": "kernel/core.exe",
+      "kernel/cli.exe": "kernel/cli.exe",
+      "kernel/wintun.dll": "kernel/wintun.dll",
+      "kernel/Packet.dll": "kernel/Packet.dll",
+      "kernel/WinDivert64.sys": "kernel/WinDivert64.sys"
+    },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" }
     }

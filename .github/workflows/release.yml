@@ -64,7 +64,15 @@ jobs:
           }
           '@ | Set-Content $path -Encoding utf8
 
-      # 安装包不含 kernel/：首次启动需联网下载内核，或使用便携包。
+      # 安装包自带 kernel/（EasyTier 2.6.4 随包内核）：首次启动自动导入，无需联网。
+      - name: Verify bundled kernel
+        shell: pwsh
+        run: |
+          $dir = "crates/bintier-desktop/kernel"
+          foreach ($f in @("core.exe", "cli.exe", "wintun.dll", "Packet.dll", "WinDivert64.sys")) {
+            if (-not (Test-Path "$dir/$f")) { throw "缺少随包内核文件: $dir/$f" }
+          }
+
       - name: Build NSIS/MSI + updater artifacts
         working-directory: crates/bintier-desktop
         env:
@@ -98,7 +106,7 @@ jobs:
           $tag = "${{ github.ref_name }}"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --draft --title "BinTier $tag" --notes "自动构建的 Windows 安装包（NSIS/MSI）。需要离线内核请用同版本便携包。"
+            gh release create $tag --draft --title "BinTier $tag" --notes "自动构建的 Windows 安装包（NSIS/MSI），自带 EasyTier 2.6.4 内核。"
           }
           Get-ChildItem "crates/bintier-desktop/target/release/bundle" -Recurse -File -Include *.exe,*.msi,*.sig,*.json |
             ForEach-Object { gh release upload $tag $_.FullName --clobber }
