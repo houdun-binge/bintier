@@ -61,4 +61,7 @@ jobs:
 
       - name: Desktop check
         working-directory: crates/bintier-desktop
-        run: cargo check --release
+        # 必须带 updater feature：capabilities/default.json 引用了
+        # updater:default，不开这个 feature 时 tauri-build 找不到该权限
+        # 会直接判失败；发布包也是用同一 feature 组合构建的。
+        run: cargo check --release --features updater
