@@ -1,11 +1,11 @@
 {
+  "version": "2.0.0",
+  "notes": "BinTier v2.0.0",
   "platforms": {
     "windows-x86_64": {
       "url": "https://github.com/houdun-binge/bintier/releases/download/v2.0.0/BinTier_2.0.0_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUWUl5R1dIV2xrQmpFNG1WYkJNdVBvM3ZPNmUvYXFacFpvRHNrL1dOWU51UjZNMFNBd29FeTV4TXJ3bTdLcmszdTQ1Uy9iR1M4ZG9TZDZmbm1aV00zYVo2d3ZrY0VPUWd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDY4NTAxCWZpbGU6QmluVGllcl8yLjAuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4wLjAKaU14WUtPRFRQVTJmVTdrV3IrQkM0M0RXV1lYaVJuZ0JaRk1tZ0VOYUtwd2NsYXBqMlp5ay9RMU1iNjJGSVNjdVdjZThtNUJScmxEU3ovMC9DNTJDQVE9PQo="
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUWUl5R1dIV2xrQm15cGg1bWhRWlZtWmxUSGw4d243VUVBZWdtRENyOHhaM1ZRNnA4TytGSGRqaEI5UXllZmxmNGtBWHZtdDBlZnUwTDNTa2kybVJuM004L1EyTHp1cEFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjQyMjU3CWZpbGU6QmluVGllcl8yLjAuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4wLjAKM2JvYnpHY29Xa2V4dkxPNXhtKzZhenBENUFiNzN5V3hxRUlyR0gzaDdnR2FOOFRSKzNmdlpiTmVLWTAvdTV3S29jb0l0bUxCWWQxQm1IRGp0SHE0QkE9PQo="
     }
   },
-  "notes": "BinTier v2.0.0",
-  "version": "2.0.0",
-  "pub_date": "2026-12-12T09:41:41.4072356Z"
+  "pub_date": "2026-12-14T09:57:38.5710313Z"
 }
