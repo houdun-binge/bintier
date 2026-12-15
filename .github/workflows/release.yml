@@ -41,6 +41,7 @@ jobs:
         working-directory: ui
         run: |
           npm ci
+          npm test
           npm run build
 
       - name: Enable updater capability

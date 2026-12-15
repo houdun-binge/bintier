@@ -409,9 +409,19 @@ pub fn uninstall_kernel(state: State<'_, AppState>, version: String) -> Result<V
     state.backend.uninstall_kernel(&version)
 }
 
+/// 列出远端可下载内核。
+///
+/// **必须是 `async` + `spawn_blocking`**：目录抓取是阻塞网络 IO，同步命令会在
+/// Tauri 主线程执行；网络慢或不可达时，校验/设默认等其它命令都会一起排队，
+/// 界面看起来像卡死。
 #[tauri::command]
-pub fn list_remote_kernels(state: State<'_, AppState>) -> Result<Vec<RemoteKernelView>, IpcError> {
-    state.backend.list_remote_kernels()
+pub async fn list_remote_kernels(
+    state: State<'_, AppState>,
+) -> Result<Vec<RemoteKernelView>, IpcError> {
+    let backend = std::sync::Arc::clone(&state.backend);
+    tauri::async_runtime::spawn_blocking(move || backend.list_remote_kernels())
+        .await
+        .map_err(|e| IpcError::internal(format!("远端内核目录任务异常退出: {e}")))?
 }
 
 /// 内核下载进度事件：阶段 + 字节数。前端内核中心订阅后画进度条。

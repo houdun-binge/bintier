@@ -595,9 +595,12 @@ impl Backend {
     }
 
     /// 列出官方 releases 上可下载的内核（含本机已装标记）。
+    ///
+    /// 目录抓取走网络，不持 `inner` 锁：否则网络慢或不可达时，校验/设默认等
+    /// 其它内核命令会被一起堵住，界面看起来像卡死。
     pub fn list_remote_kernels(&self) -> Result<Vec<RemoteKernelView>, IpcError> {
-        let inner = self.lock();
         let remote = bin_kernel::fetch_catalog().map_err(IpcError::from)?;
+        let inner = self.lock();
         let store = inner.mgr.kernels();
         Ok(remote
             .iter()

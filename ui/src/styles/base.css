@@ -1,0 +1,159 @@
+/* BinTier UI V2 — base / reset, scoped to `.ui-v2`. */
+
+.ui-v2,
+.ui-v2 *,
+.ui-v2 *::before,
+.ui-v2 *::after {
+  box-sizing: border-box;
+}
+
+.ui-v2 :where(h1, h2, h3, h4, h5, h6, p, dl, dd, dt, figure) {
+  margin: 0;
+}
+
+.ui-v2 :where(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-v2 :where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+.ui-v2 :where(button) {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.ui-v2 :where(a) {
+  color: var(--v2-accent);
+  text-decoration: none;
+}
+
+.ui-v2 :where(a:hover) {
+  text-decoration: underline;
+}
+
+.ui-v2 :where(img, svg) {
+  display: block;
+}
+
+/* 统一焦点环：2px 强调色 + 2px 偏移。输入框另有内层强调线，但整体焦点环仍然保留。 */
+.ui-v2 :focus-visible {
+  outline: 2px solid var(--v2-focus);
+  outline-offset: 2px;
+}
+
+.ui-v2 [tabindex='-1']:focus {
+  outline: none;
+}
+
+.ui-v2 ::selection {
+  background: var(--v2-accent-subtle);
+  color: var(--v2-text-1);
+}
+
+/* 滚动条：静止透明，悬停浮现。 */
+.ui-v2 ::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.ui-v2 ::-webkit-scrollbar-track {
+  background: transparent;
+  border-block: 6px solid transparent;
+  background-clip: padding-box;
+}
+
+.ui-v2 ::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 4px solid transparent;
+  border-radius: var(--v2-radius-pill);
+  background-clip: content-box;
+}
+
+.ui-v2 :hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--v2-text-1) 24%, transparent);
+}
+
+.ui-v2 ::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--v2-text-1) 38%, transparent);
+}
+
+.ui-v2 ::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .ui-v2 * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--v2-text-1) 22%, transparent) transparent;
+  }
+}
+
+/* 辅助类 */
+.ui-v2 .v2-mono {
+  font-family: var(--v2-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-v2 .v2-dim {
+  color: var(--v2-text-2);
+}
+
+.ui-v2 .v2-small {
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ui-v2 .v2-strong {
+  font-weight: 600;
+}
+
+.ui-v2 .v2-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 减弱动效：Phase 0 就全局生效，避免后续组件各自遗漏。 */
+@media (prefers-reduced-motion: reduce) {
+  .ui-v2 *,
+  .ui-v2 *::before,
+  .ui-v2 *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Windows 高对比模式：保留边框与焦点，不依赖背景色。 */
+@media (forced-colors: active) {
+  .ui-v2 :focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .ui-v2 .v2-btn,
+  .ui-v2 .v2-input,
+  .ui-v2 .v2-select,
+  .ui-v2 .v2-textarea,
+  .ui-v2 .v2-card,
+  .ui-v2 .v2-table-wrap,
+  .ui-v2 .v2-dialog {
+    border-color: CanvasText;
+  }
+}

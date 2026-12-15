@@ -16,6 +16,8 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'chrome105',
     sourcemap: false,
+    // 字体不做 data URI 内联：Tauri 的 CSP 只允许同源资源。
+    assetsInlineLimit: 0,
     rollupOptions: {
       output: {
         manualChunks: {

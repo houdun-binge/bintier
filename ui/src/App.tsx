@@ -40,6 +40,13 @@ const CAPACITY = 300;
 
 /** 左侧导航图标：Fluent 线性图标，1.5px 描边，随 currentColor 着色。 */
 const NAV_ICONS: Record<string, ReactElement> = {
+  field: (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <ellipse cx="10" cy="10" rx="7.4" ry="4.1" transform="rotate(-24 10 10)" />
+      <circle cx="10" cy="10" r="2.1" />
+      <circle cx="15.2" cy="5.8" r="1.15" fill="currentColor" stroke="none" />
+    </svg>
+  ),
   dashboard: (
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
       <rect x="2.75" y="2.75" width="6" height="6" rx="1.4" />
@@ -746,6 +753,16 @@ export default function App() {
         >
           {NAV_ICONS.dashboard}
           总览
+        </button>
+        <button
+          className="nav-item"
+          onClick={() => {
+            window.location.hash = '#/';
+          }}
+          title="网络现场：默认空间视图"
+        >
+          {NAV_ICONS.field}
+          网络现场
         </button>
         <button
           className={`nav-item${view === 'detail' ? ' is-on' : ''}`}
