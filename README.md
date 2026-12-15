@@ -13,28 +13,30 @@ EasyTier 2.6.4 的 Windows 桌面管理器。用图形界面替代手写 TOML �
 ## 界面一览
 
 <p align="center">
-  <a href="docs/screenshots/01-overview.png"><img src="docs/screenshots/01-overview.png" alt="总览：状态带 + 实例卡片 + 网络侧栏" width="720"></a>
+  <a href="docs/screenshots/v3-field.png"><img src="docs/screenshots/v3-field.png" alt="网络现场：hub、设备卡与实时连接状态" width="720"></a>
   <br>
-  <sub><b>总览</b> —— 一条状态带（运行中 / 在线节点 / 吞吐 / 延迟）+ 实例卡片网格 + 网络分组侧栏</sub>
+  <sub><b>网络现场</b> —— hub + 设备卡 + 实时吞吐/延迟；支持浅色/深色主题、命令面板（Ctrl+K）与通知</sub>
 </p>
 
 <p align="center">
   <table>
     <tr>
-      <td width="50%"><a href="docs/screenshots/02-topology.png"><img src="docs/screenshots/02-topology.png" alt="详情：实时曲线、在线节点、路由与日志" width="340"></a></td>
-      <td width="50%"><a href="docs/screenshots/03-kernel.png"><img src="docs/screenshots/03-kernel.png" alt="内核中心：已装版本与在线下载" width="340"></a></td>
+      <td width="50%"><a href="docs/screenshots/v3-network-workspace.png"><img src="docs/screenshots/v3-network-workspace.png" alt="网络工作台：概览、成员、服务、安全、路由与日志" width="340"></a></td>
+      <td width="50%"><a href="docs/screenshots/v3-instance-workspace.png"><img src="docs/screenshots/v3-instance-workspace.png" alt="实例工作台：流量、路由、日志、配置与实例编辑" width="340"></a></td>
     </tr>
     <tr>
-      <td align="center"><sub><b>详情</b> —— 1Hz 流量曲线、在线节点分段、路由表与日志</sub></td>
-      <td align="center"><sub><b>内核中心</b> —— 多版本共存、在线下载、一键校验</sub></td>
+      <td align="center"><sub><b>网络工作台</b> —— 概览 / 成员 / 服务 / 安全（ACL）/ 路由 / 日志 / 网络档案</sub></td>
+      <td align="center"><sub><b>实例工作台</b> —— 流量 / 路由 / 日志 / 配置；支持编辑与删除实例</sub></td>
+    </tr>
+    <tr>
+      <td width="50%"><a href="docs/screenshots/v3-kernel-center.png"><img src="docs/screenshots/v3-kernel-center.png" alt="内核中心：已安装内核、在线下载、校验与本地导入" width="340"></a></td>
+      <td width="50%"><a href="docs/screenshots/v3-connect-network.png"><img src="docs/screenshots/v3-connect-network.png" alt="连接一张网络：创建新网络或加入已有网络" width="340"></a></td>
+    </tr>
+    <tr>
+      <td align="center"><sub><b>内核中心</b> —— 管理已安装版本，支持在线下载、校验、设默认与本地导入</sub></td>
+      <td align="center"><sub><b>连接网络</b> —— 创建新网络或加入已有网络，支持地址簿与高级参数</sub></td>
     </tr>
   </table>
-</p>
-
-<p align="center">
-  <a href="docs/screenshots/04-new-instance.png"><img src="docs/screenshots/04-new-instance.png" alt="新建实例：先选场景再填最少字段" width="720"></a>
-  <br>
-  <sub><b>新建实例</b> —— 先选场景（加入已有网络 / 创建新网络 / 连接服务器 / 仅 SOCKS5 代理），再填该场景真正需要的字段</sub>
 </p>
 
 ---
