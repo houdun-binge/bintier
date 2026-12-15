@@ -1,6 +1,6 @@
 # BinTier
 
-EasyTier 2.6.4 的 Windows 桌面管理器。用图形界面替代手写 TOML 配置和命令行参数，把「新建实例 → 导入内核 → 启动组网 → 看拓扑」串成一条可视化流程。
+EasyTier 2.6.4 的 Windows 桌面管理器。用图形界面替代手写 TOML 配置和命令行参数，在 V3「网络现场」中完成「连接网络 → 配置实例 → 启动组网 → 实时查看」。
 
 > 内核默认 **EasyTier 2.6.4 Stable**（不跟随 2.7.x 预发布版）。
 
@@ -39,6 +39,15 @@ EasyTier 2.6.4 的 Windows 桌面管理器。用图形界面替代手写 TOML �
   </table>
 </p>
 
+## 下载
+
+从 [Releases](https://github.com/houdun-binge/bintier/releases/latest) 下载 Windows x64 安装包：
+
+- `BinTier_<version>_x64-setup.exe`（推荐，NSIS）
+- `BinTier_<version>_x64_en-US.msi`（MSI）
+
+安装包自带 EasyTier 2.6.4 内核，首次启动自动导入；TUN 组网需要管理员权限。
+
 ---
 
 ## 目录结构
@@ -46,16 +55,16 @@ EasyTier 2.6.4 的 Windows 桌面管理器。用图形界面替代手写 TOML �
 ```
 crates/
   bin-config/     实例配置模型与 TOML 序列化（[networking] / [peers] / [flags] / [secure_mode] 等段）+ 网络档案
-  bin-kernel/     内核实现在地管理：导入、版本探测、校验
+  bin-kernel/     内核实现在地管理：导入、在线下载、版本探测、校验
   bin-rpc/        EasyTier RPC 客户端（走 -r 命令行模式，兼容 2.6）
   bin-platform/   Windows 平台能力：提权检测、TUN 适配器、路径
   bin-process/    子进程托管（Job Object 绑定，防孤儿进程）
   bin-state/      运行态模型：MetricsRing 环形缓冲、PeerSnapshot 差分、FaultCode
   bin-instance/   实例生命周期管理器（CRUD / start / stop / sample / adopt）
-  bin-ipc/        IPC 命令层：31 条命令、IpcError 信封、bintier://event 事件
+  bin-ipc/        IPC 命令层：47 条命令、IpcError 信封、bintier://event 事件
   bintier-app/    CLI 入口（bintier-cli.exe）
   bintier-desktop/ Tauri 2 桌面外壳（独立 workspace，见下方说明）
-ui/               React 18 + Vite 前端（总览 / 网络侧栏 / 实例列表 / 拓扑 / 流量曲线 / 高级设置）
+ui/               React 18 + Vite 前端（V3 网络现场 / 网络工作台 / 实例工作台 / 内核中心 / 设置）
 docs/             设计文档（IPC 契约等）
 ```
 
@@ -77,7 +86,8 @@ docs/             设计文档（IPC 契约等）
 
 ```bash
 cd ui
-npm install
+npm ci
+npm test
 npm run build
 ```
 
@@ -97,6 +107,8 @@ cd crates/bintier-desktop
 ```
 
 `build-msvc.sh` 用 `cargo-xwin` + `rust-lld` + gcc/ar/windres shim 组成免安装管理员权限的 MSVC 链接链，不需要装 Visual Studio。
+
+本地 `build-msvc.sh` 使用 MSVC 替身链且不启用 updater；正式安装包由 GitHub Actions 的 Release 工作流以 `--features updater` 构建，并生成 updater 签名文件。
 
 生成安装包（需先装 NSIS 3 并加入 PATH）：
 
@@ -119,12 +131,11 @@ cd crates/bintier-desktop
 
 数据目录：`~/.bintier/`（实例配置、运行态、内核日志）。
 
-TUN 组网需要管理员权限。未提权时点 TUN 实例的「启动」会先弹出权限提示（不是首页常驻告警），
-可直接「以管理员重启」；绕过提示启动失败时仍会收到 `E5001` 人话卡。
+界面默认进入 V3「网络现场」（`#/`）；旧界面保留在 `#/legacy`，`#/v3` 为兼容别名，`#/lab` 为实验路由。
 
-**关闭窗口不会退出程序**：点 X 只把窗口收到托盘（实例继续运行），托盘图标左键唤回、
-右键菜单里才有「退出 BinTier」。Windows 首次运行会把新图标放进任务栏折叠区（`^`），
-需要固定的话把它拖到任务栏上。
+TUN 组网需要管理员权限。未提权启动 TUN 实例时，V3 会弹出启动失败对话框，并提供「以管理员重启」「编辑配置」「查看日志」等下一步动作；也可以直接以管理员身份运行 `BinTier.exe`。
+
+**关闭窗口会询问处理方式**：点 X 后可选择「取消」、「最小化到托盘」（实例继续运行，左键点托盘图标重新打开）或「退出并关闭所有实例」（逐个优雅停止正在运行的实例后退出）。托盘右键菜单也有「退出 BinTier」。Windows 首次运行会把托盘图标放进任务栏折叠区（`^`），需要固定时把它拖到任务栏上。
 
 **同时只跑一个**：再次双击程序不会开出第二个窗口，只会把已有窗口叫回前台（
 托盘隐藏状态同样有效），新进程立刻退出。可执行文件直接叫 `BinTier.exe`，
@@ -134,46 +145,41 @@ TUN 组网需要管理员权限。未提权时点 TUN 实例的「启动」会�
 
 ## 测试
 
-## 推送
-
-- 默认双推：`git pushall`（Gitee + GitHub 并行，约 5 秒）
-- 单推：`git push`（Gitee）/ `git push github master`（SSH 443）
-
 ```bash
-cargo test --workspace --offline
-# 265 passed / 0 failed（17 个测试目标；含服务/ACL/成员 IPC 集成测试与提权参数用例）
+cd ui
+npm test
+# 21 passed / 0 failed（3 个测试文件：model / advanced / share）
 
-cd crates/bintier-desktop && ./build-msvc.sh test --offline
-# 11 passed / 0 failed（桌面壳：命令名规范、托盘菜单/提示语、故障通知文案、单实例参数）
-```
+npx tsc --noEmit
 
-前端类型检查：
+cargo test --workspace --offline --locked
+# 265 passed / 0 failed；1 个联网下载 E2E 按设计忽略
 
-```bash
-cd ui && npx tsc --noEmit
+cd crates/bintier-desktop
+./build-msvc.sh test --offline
+# 11 passed / 0 failed
 ```
 
 ---
 
 ## 功能一览
 
-- **总览**：状态带（运行中 / 在线节点 / 直连·中转 / 总吞吐 / 平均延迟 + 2 分钟曲线）+ 告警条 + 实例卡片网格（迷你曲线）
-- **网络侧栏**：实例按网络名分组过滤；选中网络可编辑档案（备注 + 规划网段，只存本机 `networks.bin.toml`，不进内核参数）
-- **事件流**：新建 / 启停 / 故障 / 删除留痕（落盘 `timeline.jsonl`，重启与 CLI 触发都可见）；指向已删除实例的失效记录可一键清理
-- **实例**：新建走四步向导（基础 → 网络 → 传输 → 确认），编辑为单页；启动 / 停止 / 重启 / 前台观察；`bin://` 分享串导出与粘贴导入
-- **内核**：随包自带 2.6.4（`kernel/` 目录，启动自动导入）；支持在线下载其他版本（GitHub Releases，自动走系统代理）与本地导入；多内核共存，实例可各自指定版本；版本探测 + SHA256 校验
-- **拓扑 / 流量**：实时节点图（本机 / 其他用户 / 服务器，虚拟 IP 与延迟）；1Hz 采样曲线，标注数据来源
-- **高级设置**：传输协议、P2P、性能与系统、网络服务、安全模式 5 组，逐键映射内核 2.6.4 真实键位（含 `[secure_mode]` 段）
-- **服务**：把进网后常用的入口存成书签（HTTP/HTTPS、远程桌面、SSH、共享文件夹）；「打开」调用系统客户端，不改内核配置
+- **网络现场**：默认入口 `#/`；hub、设备卡、Inspector、设备列表、命令面板（`Ctrl+K`）、通知面板、浅色/深色主题与首次启动空态
+- **连接网络**：新建或加入网络；支持 TUN / 无 TUN 代理 / 仅中转、DHCP / 静态 IP、SOCKS5、服务器地址簿、内核版本与高级参数
+- **网络工作台**：概览、成员、服务、安全（ACL）、路由、日志与网络档案（备注 + 规划网段）
+- **实例工作台**：流量、路由、日志、配置；支持编辑与删除实例；编辑时密钥留空不轮换、页面不回显
+- **内核中心**：随包自带 EasyTier 2.6.4 并自动导入；在线目录、下载进度、校验、设默认、卸载与本地导入；实例可单独选择内核版本
+- **地址簿 / 成员 / 服务**：地址簿增删改并可在新建或编辑实例时插入；本地成员簿与角色；服务书签调用系统客户端
 - **安全（ACL）**：把允许/阻止规则翻译成本机 Windows 防火墙规则；只对私有/虚拟网段生效，支持命令预览，应用需管理员
-- **成员**：本地成员簿与角色（所有者/成员/访客）；邀请复用 `bin://` 链接，可含密钥，导入走新建向导
-- **诊断包**：设置页一键导出 zip（配置摘要、实例状态、最近事件与日志尾部，不含密钥）
-- **托盘**：关窗收进托盘，组网不中断；顶栏电源按钮或托盘右键退出
+- **设置**：通用（开机自启、启动恢复、日志保留、更新、诊断）、网络、内核、地址簿、外观、关于；诊断包不含密钥
+- **启动与退出**：启动失败弹窗给出故障类型和修复入口；关闭窗口可取消、最小化到托盘或退出并关闭所有实例
+- **分享与体验**：`bin://` 分享链接由后端拼接，邀请默认不含密钥；Manrope Variable 随包；720px 以下小屏布局已在浏览器 demo 验证
 
 ## 已知限制
 
 - 仅支持 Windows（依赖 Job Object、TUN 适配器、提权 API）
-- 安装包需要本机存在 NSIS 3；仓库只提供便携目录构建方式
+- 正式安装包由 GitHub Actions 的 Release 工作流构建；本地生成 NSIS / MSI 需要安装 NSIS 3 并加入 `PATH`
+- 桌面窗口当前最小宽度为 960px；720px 以下的响应式布局目前在浏览器 demo 中可用
 - ACL 是**本机** Windows 防火墙代偿（EasyTier 2.6.4 无标签 ACL），不影响同网络其他成员
 - 体积最小的组网（单机 loopback）未做专门优化
 - `list_networks` 只按网络名分组：同名不同密钥的实例会被并成一组（密钥是逐实例 DPAPI 引用，暂不可比较）
@@ -185,6 +191,7 @@ cd ui && npx tsc --noEmit
 
 - [BinTier For Android](https://github.com/houdun-binge/BinTier-For-Android) —— 手机端客户端，独立仓库（Compose + EasyTier JNI）
 - [Wiki](https://github.com/houdun-binge/bintier/wiki) —— 用户手册 / 构建指南 / 常见问题
+- `docs/V3-现状与交接.md` —— V3 网络现场实现、验证记录与剩余任务
 - `docs/IPC-命令层.md` —— 47 条命令契约、错误码空间、事件通道
 - `docs/发布打包.md` —— 便携目录、压缩包与 NSIS/MSI 安装包步骤
 - `docs/OpenWrt-指引.md` —— 路由器侧 EasyTier 接入与排查
