@@ -33,6 +33,11 @@ function b64urlDecode(s: string): string {
   return new TextDecoder().decode(bytes);
 }
 
+function normalizeShareLink(link: string): string {
+  // 容错：去掉空白/引号/换行
+  return link.trim().replace(/[\s"'`]/g, '');
+}
+
 export function encodeShare(view: InstanceView, secret?: string): string {
   const payload: SharePayload = {
     v: 1,
@@ -55,9 +60,7 @@ export function encodeShare(view: InstanceView, secret?: string): string {
 }
 
 export function decodeShare(link: string): SharePayload {
-  let raw = link.trim();
-  // 容错：去掉空白/引号/换行
-  raw = raw.replace(/[\s"'`]/g, '');
+  const raw = normalizeShareLink(link);
   let body: string | null = null;
   for (const p of SHARE_PREFIXES) {
     if (raw.toLowerCase().startsWith(p)) {
@@ -75,6 +78,6 @@ export function decodeShare(link: string): SharePayload {
 }
 
 export function isShareLink(text: string): boolean {
-  const t = text.trim().toLowerCase();
+  const t = normalizeShareLink(text).toLowerCase();
   return SHARE_PREFIXES.some((p) => t.startsWith(p));
 }

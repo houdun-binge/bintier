@@ -1,0 +1,171 @@
+/* BinTier UI V2 — design tokens.
+ *
+ * Phase 0 的作用域策略：所有变量与重置都挂在 `.ui-v2` 下，旧界面（styles.css）
+ * 不受影响。Phase 1 迁移完成后，可以把 `.ui-v2` 上的变量提升到 `:root`。
+ *
+ * 颜色沿用 BinTier 已验证的色相：浅色对比度 5.25–15.52，深色 6.36–13.34。
+ * 新增颜色必须先实测 4.5:1，再进入这张表。
+ */
+
+.ui-v2 {
+  color-scheme: light;
+
+  /* 表面：页面 → 卡片 → 次级表面 → 浮层 */
+  --v2-bg: #f3f3f3;
+  --v2-surface-1: #ffffff;
+  --v2-surface-2: #fafafa;
+  --v2-surface-3: #f0f0f0;
+
+  /* 发丝线 */
+  --v2-border: #e5e5e5;
+  --v2-border-strong: #d1d1d1;
+
+  /* 文本三级 */
+  --v2-text-1: #1a1a1a;
+  --v2-text-2: #5c5c5c;
+  /* 辅助文本也要过 AA：在 #f3f3f3 上 4.80，在 #fafafa 上 5.11。 */
+  --v2-text-3: #6b6b6b;
+
+  /* 强调与状态 */
+  --v2-accent: #005fb8;
+  --v2-accent-hover: #1a6cbb;
+  --v2-accent-subtle: #eef5fc;
+  --v2-on-accent: #ffffff;
+  --v2-success: #0f7b0f;
+  --v2-warning: #9d5d00;
+  --v2-danger: #c42b1c;
+  --v2-info: #005fb8;
+  --v2-focus: #005fb8;
+
+  /* 图表系列：发送=蓝，接收=绿；同时用实线/虚线区分，不只靠颜色 */
+  --v2-chart-tx: #005fb8;
+  --v2-chart-rx: #0f7b0f;
+
+  /* 浮层与阴影 */
+  --v2-scrim: rgba(0, 0, 0, 0.32);
+  --v2-shadow-1: 0 8px 20px rgba(0, 0, 0, 0.16);
+  --v2-shadow-2: 0 16px 40px rgba(0, 0, 0, 0.24);
+
+  /* 间距：4 的倍数 */
+  --v2-space-1: 4px;
+  --v2-space-2: 8px;
+  --v2-space-3: 12px;
+  --v2-space-4: 16px;
+  --v2-space-5: 20px;
+  --v2-space-6: 24px;
+  --v2-space-7: 32px;
+  --v2-space-8: 40px;
+  --v2-space-9: 48px;
+
+  /* 控件与布局尺寸 */
+  --v2-control-sm: 28px;
+  --v2-control-md: 32px;
+  --v2-control-lg: 40px;
+  --v2-row: 40px;
+  --v2-page-pad: 24px;
+  --v2-sidebar-w: 224px;
+  --v2-sidebar-collapsed-w: 64px;
+  --v2-topbar-h: 48px;
+  --v2-pagehead-h: 56px;
+  --v2-statusbar-h: 24px;
+  --v2-inspector-w: 360px;
+
+  /* 圆角：控件 4 / 卡片 8 / 浮层 12 */
+  --v2-radius-control: 4px;
+  --v2-radius-card: 8px;
+  --v2-radius-overlay: 12px;
+  --v2-radius-pill: 999px;
+
+  /* 动效 */
+  --v2-motion-fast: 100ms;
+  --v2-motion-base: 160ms;
+  --v2-motion-slow: 240ms;
+  --v2-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --v2-ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* 字体 */
+  --v2-font-ui: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    system-ui, sans-serif;
+  --v2-font-display: 'Segoe UI Variable Display', 'Segoe UI', 'Microsoft YaHei UI',
+    'Microsoft YaHei', system-ui, sans-serif;
+  --v2-font-mono: 'Cascadia Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  font: 14px/1.5 var(--v2-font-ui);
+  color: var(--v2-text-1);
+  background: var(--v2-bg);
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.ui-v2[data-v2-theme='dark'] {
+  color-scheme: dark;
+
+  --v2-bg: #1b1b1b;
+  --v2-surface-1: #242424;
+  --v2-surface-2: #2b2b2b;
+  --v2-surface-3: #333333;
+
+  --v2-border: #3a3a3a;
+  --v2-border-strong: #4a4a4a;
+
+  --v2-text-1: #f2f2f2;
+  --v2-text-2: #a9a9a9;
+  --v2-text-3: #9a9a9a;
+
+  --v2-accent: #4cc2ff;
+  --v2-accent-hover: #63cbff;
+  --v2-accent-subtle: #14313f;
+  --v2-on-accent: #06202e;
+  --v2-success: #6ccb5f;
+  --v2-warning: #f0c53b;
+  --v2-danger: #ff99a4;
+  --v2-info: #4cc2ff;
+  --v2-focus: #4cc2ff;
+
+  --v2-chart-tx: #4cc2ff;
+  --v2-chart-rx: #6ccb5f;
+
+  --v2-scrim: rgba(0, 0, 0, 0.55);
+  --v2-shadow-1: 0 8px 20px rgba(0, 0, 0, 0.45);
+  --v2-shadow-2: 0 16px 40px rgba(0, 0, 0, 0.6);
+}
+
+/* 跟随系统深色：只在没有显式 data-v2-theme 时生效。
+ * 两份深色值必须逐字一致。 */
+@media (prefers-color-scheme: dark) {
+  .ui-v2:not([data-v2-theme='light']) {
+    color-scheme: dark;
+
+    --v2-bg: #1b1b1b;
+    --v2-surface-1: #242424;
+    --v2-surface-2: #2b2b2b;
+    --v2-surface-3: #333333;
+
+    --v2-border: #3a3a3a;
+    --v2-border-strong: #4a4a4a;
+
+    --v2-text-1: #f2f2f2;
+    --v2-text-2: #a9a9a9;
+    --v2-text-3: #9a9a9a;
+
+    --v2-accent: #4cc2ff;
+    --v2-accent-hover: #63cbff;
+    --v2-accent-subtle: #14313f;
+    --v2-on-accent: #06202e;
+    --v2-success: #6ccb5f;
+    --v2-warning: #f0c53b;
+    --v2-danger: #ff99a4;
+    --v2-info: #4cc2ff;
+    --v2-focus: #4cc2ff;
+
+    --v2-chart-tx: #4cc2ff;
+    --v2-chart-rx: #6ccb5f;
+
+    --v2-scrim: rgba(0, 0, 0, 0.55);
+    --v2-shadow-1: 0 8px 20px rgba(0, 0, 0, 0.45);
+    --v2-shadow-2: 0 16px 40px rgba(0, 0, 0, 0.6);
+  }
+}

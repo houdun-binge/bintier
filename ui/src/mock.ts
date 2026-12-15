@@ -187,6 +187,20 @@ const topology: TopologyView = {
   ],
 };
 
+/** 演示对端只属于 home-lan 的原始实例；新建网络不能继承这些假设备。 */
+const DEMO_PEER_INSTANCE_IDS = new Set(['inst-home', 'inst-nas']);
+
+function topologyFor(instanceId: string): TopologyView {
+  if (!DEMO_PEER_INSTANCE_IDS.has(instanceId)) {
+    return {
+      id: instanceId,
+      diff: { upserts: [], removed: [], online: 0, p2p: 0, relay: 0, unknown: 0 },
+      peers: [],
+    };
+  }
+  return { ...topology, id: instanceId };
+}
+
 const node: NodeInfo = {
   hostname: 'bintier-home',
   ipv4: '10.126.126.10',
@@ -518,7 +532,7 @@ export function createMockBridge() {
     resume_on_launch: true,
     log_retain_days: 14,
     base_dir: '~/.bintier',
-    app_version: '2.0.0',
+    app_version: '2.1.0',
     platform: 'windows',
     default_kernel_version: '2.6.4',
   };
@@ -539,7 +553,7 @@ export function createMockBridge() {
     switch (name) {
       case 'system_info':
         return {
-          app_version: '0.1.0',
+          app_version: '2.1.0',
           platform: 'windows',
           base_dir: '~/.bintier',
           elevated: false,
@@ -923,6 +937,7 @@ export function createMockBridge() {
         const dt = Math.max(1, last.at_ms - prev.at_ms) / 1000;
         const rows = instances.map((i) => {
           const running = i.status.state === 'running';
+          const demoPeers = DEMO_PEER_INSTANCE_IDS.has(i.id);
           return {
             id: i.id,
             name: i.name,
@@ -933,24 +948,25 @@ export function createMockBridge() {
             health_label: i.health_label,
             network_name: i.network_name,
             ipv4: i.ipv4,
-            online: running ? topology.diff.online : 0,
-            p2p: running ? topology.diff.p2p : 0,
-            relay: running ? topology.diff.relay : 0,
-            unknown: running ? topology.diff.unknown : 0,
-            rate: running
-              ? {
-                  tx_bps: Math.round((last.tx_bytes - prev.tx_bytes) / dt),
-                  rx_bps: Math.round((last.rx_bytes - prev.rx_bytes) / dt),
-                }
-              : { tx_bps: 0, rx_bps: 0 },
-            avg_latency_ms: running ? 18.4 : undefined,
-            traffic_source: running ? 'stats' : 'none',
+            online: running && demoPeers ? topology.diff.online : 0,
+            p2p: running && demoPeers ? topology.diff.p2p : 0,
+            relay: running && demoPeers ? topology.diff.relay : 0,
+            unknown: running && demoPeers ? topology.diff.unknown : 0,
+            rate:
+              running && demoPeers
+                ? {
+                    tx_bps: Math.round((last.tx_bytes - prev.tx_bytes) / dt),
+                    rx_bps: Math.round((last.rx_bytes - prev.rx_bytes) / dt),
+                  }
+                : { tx_bps: 0, rx_bps: 0 },
+            avg_latency_ms: running && demoPeers ? 18.4 : undefined,
+            traffic_source: running && demoPeers ? 'stats' : 'none',
             since: i.status.since,
             restart_count: i.status.restart_count,
             fault: i.status.fault,
             conflict_count: 0,
             stale_ms: 0,
-            has_data: running,
+            has_data: running && demoPeers,
           };
         });
         const sum = (pick: (r: (typeof rows)[number]) => number) =>
@@ -1070,23 +1086,27 @@ export function createMockBridge() {
       }
 
       case 'instance_metrics': {
-        const samples = ring.slice(-300);
+        const demoPeers = DEMO_PEER_INSTANCE_IDS.has(id);
+        const samples = demoPeers ? ring.slice(-300) : [];
         const last = samples[samples.length - 1];
         const prev = samples[samples.length - 2] ?? last;
         return {
           id,
           capacity: 300,
           samples,
-          rate: {
-            tx_bps: Math.max(0, last.tx_bytes - prev.tx_bytes),
-            rx_bps: Math.max(0, last.rx_bytes - prev.rx_bytes),
-          },
-          avg_latency_ms: 18.4,
+          rate: last
+            ? {
+                tx_bps: Math.max(0, last.tx_bytes - prev.tx_bytes),
+                rx_bps: Math.max(0, last.rx_bytes - prev.rx_bytes),
+              }
+            : { tx_bps: 0, rx_bps: 0 },
+          avg_latency_ms: demoPeers ? 18.4 : undefined,
         } as unknown as T;
       }
 
       case 'instance_detail': {
         const running = found?.status.state === 'running';
+        const demoPeers = DEMO_PEER_INSTANCE_IDS.has(id);
         if (!running) {
           return {
             metrics: {
@@ -1105,7 +1125,7 @@ export function createMockBridge() {
             node: null,
           } as unknown as T;
         }
-        const samples = ring.slice(-300);
+        const samples = demoPeers ? ring.slice(-300) : [];
         const last = samples[samples.length - 1];
         const prev = samples[samples.length - 2] ?? last;
         return {
@@ -1113,26 +1133,28 @@ export function createMockBridge() {
             id,
             capacity: 300,
             samples,
-            rate: {
-              tx_bps: Math.max(0, last.tx_bytes - prev.tx_bytes),
-              rx_bps: Math.max(0, last.rx_bytes - prev.rx_bytes),
-            },
-            avg_latency_ms: 18.4,
-            traffic_source: 'stats',
+            rate: last
+              ? {
+                  tx_bps: Math.max(0, last.tx_bytes - prev.tx_bytes),
+                  rx_bps: Math.max(0, last.rx_bytes - prev.rx_bytes),
+                }
+              : { tx_bps: 0, rx_bps: 0 },
+            avg_latency_ms: demoPeers ? 18.4 : undefined,
+            traffic_source: demoPeers ? 'stats' : 'none',
           },
-          topology: { ...topology, id },
-          node: { ...node },
+          topology: topologyFor(id),
+          node: demoPeers ? { ...node } : null,
         } as unknown as T;
       }
 
       case 'instance_topology':
-        return { ...topology, id } as unknown as T;
+        return topologyFor(id) as unknown as T;
 
       case 'instance_node':
-        return { ...node } as unknown as T;
+        return (DEMO_PEER_INSTANCE_IDS.has(id) ? { ...node } : null) as unknown as T;
 
       case 'instance_routes':
-        return routes.map((r) => ({ ...r })) as unknown as T;
+        return (DEMO_PEER_INSTANCE_IDS.has(id) ? routes.map((r) => ({ ...r })) : []) as unknown as T;
 
       case 'instance_log':
         return {

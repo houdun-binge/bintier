@@ -24,6 +24,7 @@ BinTier 自身代码以 [Apache-2.0](./LICENSE) 许可发布。本软件分发�
 | TypeScript | Apache-2.0 |
 | @xyflow/react | MIT |
 | @tauri-apps/api | MIT 或 Apache-2.0 |
+| Manrope 字体（`@fontsource-variable/manrope`，随前端打包） | SIL Open Font License 1.1 |
 
 ## Rust 依赖
 
