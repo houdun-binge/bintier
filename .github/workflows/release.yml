@@ -86,6 +86,12 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           $ver = $tag.TrimStart('v')
+          $notesFile = "docs/releases/$tag.md"
+          if (Test-Path $notesFile) {
+            $notes = (Get-Content $notesFile -Raw -Encoding utf8).Trim()
+          } else {
+            $notes = "BinTier $tag 正式发布，详见 GitHub Release 页面。"
+          }
           $dir = "crates/bintier-desktop/target/release/bundle"
           $setup = Get-ChildItem $dir -Recurse -File -Filter "*setup.exe" | Select-Object -First 1
           if (-not $setup) { throw "setup.exe not found" }
@@ -93,7 +99,7 @@ jobs:
           $url = "https://github.com/houdun-binge/bintier/releases/download/$tag/$($setup.Name)"
           $manifest = @{
             version = $ver
-            notes = "BinTier $tag"
+            notes = $notes
             pub_date = (Get-Date).ToUniversalTime().ToString("o")
             platforms = @{ "windows-x86_64" = @{ signature = $sig; url = $url } }
           }
@@ -105,9 +111,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
+          $notesFile = "docs/releases/$tag.md"
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --draft --title "BinTier $tag" --notes "自动构建的 Windows 安装包（NSIS/MSI），自带 EasyTier 2.6.4 内核。"
+            if (Test-Path $notesFile) {
+              gh release create $tag --draft --title "BinTier $tag" --notes-file $notesFile
+            } else {
+              gh release create $tag --draft --title "BinTier $tag" --generate-notes
+            }
+          } elseif (Test-Path $notesFile) {
+            gh release edit $tag --notes-file $notesFile
           }
           Get-ChildItem "crates/bintier-desktop/target/release/bundle" -Recurse -File -Include *.exe,*.msi,*.sig,*.json |
             ForEach-Object { gh release upload $tag $_.FullName --clobber }
